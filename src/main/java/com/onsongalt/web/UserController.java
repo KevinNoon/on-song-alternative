@@ -43,6 +43,12 @@ class UserController {
             @NotNull Role role) {
     }
 
+    record UpdateUserRequest(@Size(max = 100) String displayName, Role role) {
+    }
+
+    record ResetPasswordRequest(@NotBlank @Size(min = 8, max = 128) String password) {
+    }
+
     record ChangePasswordRequest(@NotBlank String currentPassword,
                                  @NotBlank @Size(min = 8, max = 128) String newPassword) {
     }
@@ -60,7 +66,9 @@ class UserController {
 
     @GetMapping("/api/users")
     List<UserResponse> list() {
-        return userService.list().stream().map(UserResponse::of).toList();
+        return userService.list().stream()
+                .sorted(java.util.Comparator.comparing(AppUser::getRole).thenComparing(AppUser::getUsername))
+                .map(UserResponse::of).toList();
     }
 
     @PostMapping("/api/users")
@@ -68,6 +76,17 @@ class UserController {
     UserResponse create(@Valid @RequestBody CreateUserRequest request) {
         return UserResponse.of(userService.create(
                 request.username(), request.displayName(), request.password(), request.role()));
+    }
+
+    @PutMapping("/api/users/{id}")
+    UserResponse update(@PathVariable long id, @Valid @RequestBody UpdateUserRequest request, Principal principal) {
+        return UserResponse.of(userService.update(id, request.displayName(), request.role(), principal.getName()));
+    }
+
+    @PutMapping("/api/users/{id}/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void resetPassword(@PathVariable long id, @Valid @RequestBody ResetPasswordRequest request) {
+        userService.resetPassword(id, request.password());
     }
 
     @DeleteMapping("/api/users/{id}")

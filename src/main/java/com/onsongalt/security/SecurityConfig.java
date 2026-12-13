@@ -21,14 +21,21 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/health", "/error").permitAll()
+                        .requestMatchers("/login.html", "/css/**", "/js/**", "/icons/**",
+                                "/manifest.webmanifest", "/api/csrf", "/actuator/health", "/error").permitAll()
+                        .requestMatchers("/api/songs/*/preferences").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/songs/**").authenticated()
                         .requestMatchers("/api/songs/**").hasRole(LEADER)
                         .requestMatchers("/api/users/**").hasRole(LEADER)
                         .anyRequest().authenticated())
-                .formLogin(Customizer.withDefaults())
+                .formLogin(form -> form
+                        .loginPage("/login.html")
+                        .loginProcessingUrl("/login")
+                        .failureUrl("/login.html?error")
+                        .defaultSuccessUrl("/", true)
+                        .permitAll())
                 .httpBasic(Customizer.withDefaults())
-                .logout(Customizer.withDefaults())
+                .logout(logout -> logout.logoutSuccessUrl("/login.html?logout"))
                 .csrf(csrf -> csrf.spa())
                 // API clients get a 401 instead of a redirect to the login page.
                 .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(

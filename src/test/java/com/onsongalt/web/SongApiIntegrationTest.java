@@ -20,6 +20,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -133,6 +134,19 @@ class SongApiIntegrationTest {
 
         mvc.perform(get("/api/me").with(httpBasic("drummer", "long-enough")))
                 .andExpect(jsonPath("$.role").value("MEMBER"));
+    }
+
+    @Test
+    void leaderChangesRolesAndResetsPasswords() throws Exception {
+        long memberId = userService.byUsername("member").getId();
+        mvc.perform(put("/api/users/{id}", memberId).with(leader()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\": \"LEADER\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("LEADER"));
+        mvc.perform(put("/api/users/{id}/password", memberId).with(leader()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\": \"reset-pass-1\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/me").with(httpBasic("member", "reset-pass-1"))).andExpect(status().isOk());
     }
 
     @Test

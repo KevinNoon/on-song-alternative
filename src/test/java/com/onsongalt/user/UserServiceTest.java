@@ -80,4 +80,30 @@ class UserServiceTest {
         ReflectionTestUtils.setField(user, "id", id);
         return user;
     }
+
+    @Test
+    void updateChangesRoleButNeverDemotesLastLeaderOrSelf() {
+        AppUser member = withId(new AppUser("bass", "Bass", "x", Role.MEMBER), 2L);
+        AppUser leader = withId(new AppUser("lead", "Lead", "x", Role.LEADER), 1L);
+        when(repository.findById(2L)).thenReturn(Optional.of(member));
+        when(repository.findById(1L)).thenReturn(Optional.of(leader));
+
+        service.update(2L, "Bass Player", Role.LEADER, "lead");
+        assertThat(member.getRole()).isEqualTo(Role.LEADER);
+        assertThat(member.getDisplayName()).isEqualTo("Bass Player");
+
+        assertThatThrownBy(() -> service.update(1L, null, Role.MEMBER, "lead")).hasMessageContaining("own role");
+        when(repository.countByRole(Role.LEADER)).thenReturn(1L);
+        assertThatThrownBy(() -> service.update(1L, null, Role.MEMBER, "other")).hasMessageContaining("leader");
+    }
+
+    @Test
+    void leaderCanResetAPassword() {
+        AppUser member = withId(new AppUser("bass", "Bass", encoder.encode("forgotten"), Role.MEMBER), 2L);
+        when(repository.findById(2L)).thenReturn(Optional.of(member));
+
+        service.resetPassword(2L, "brand-new-pass");
+
+        assertThat(encoder.matches("brand-new-pass", member.getPasswordHash())).isTrue();
+    }
 }

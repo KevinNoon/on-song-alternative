@@ -1,0 +1,68 @@
+// Thin fetch wrapper: same-origin session cookie, CSRF header, problem-detail errors, 401 -> login.
+
+export class ApiError extends Error {
+  constructor(status, detail, body) {
+    super(detail || `Request failed (${status})`);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+function csrfToken() {
+  const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+async function request(method, url, body) {
+  const headers = { Accept: 'application/json' };
+  const token = csrfToken();
+  if (token) headers['X-XSRF-TOKEN'] = token;
+  let payload;
+  if (body instanceof FormData) {
+    payload = body;
+  } else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
+  const res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin' });
+  if (res.status === 401) {
+    location.href = '/login.html';
+    throw new ApiError(401, 'Signed out');
+  }
+  if (res.status === 204) return null;
+  const data = res.headers.get('Content-Type')?.includes('json') ? await res.json() : null;
+  if (!res.ok) throw new ApiError(res.status, data?.detail, data);
+  return data;
+}
+
+/** Ensures the XSRF-TOKEN cookie exists (Spring sets it lazily on the first API response). */
+export async function ensureCsrfCookie() {
+  if (!csrfToken()) await fetch('/api/csrf', { credentials: 'same-origin' }).catch(() => {});
+  return csrfToken();
+}
+
+export const api = {
+  logout: async () => {
+    const token = await ensureCsrfCookie();
+    return fetch('/logout', { method: 'POST', headers: token ? { 'X-XSRF-TOKEN': token } : {}, credentials: 'same-origin' });
+  },
+  me: () => request('GET', '/api/me'),
+  searchSongs: (q, page = 0) => request('GET', `/api/songs?q=${encodeURIComponent(q)}&page=${page}&size=200`),
+  song: (id) => request('GET', `/api/songs/${id}`),
+  createSong: (source) => request('POST', '/api/songs', { source }),
+  updateSong: (id, source) => request('PUT', `/api/songs/${id}`, { source }),
+  deleteSong: (id) => request('DELETE', `/api/songs/${id}`),
+  importFiles: (files) => {
+    const form = new FormData();
+    for (const f of files) form.append('files', f, f.name);
+    return request('POST', '/api/songs/import', form);
+  },
+  changePassword: (body) => request('PUT', '/api/me/password', body),
+  users: () => request('GET', '/api/users'),
+  createUser: (user) => request('POST', '/api/users', user),
+  updateUser: (id, patch) => request('PUT', `/api/users/${id}`, patch),
+  resetPassword: (id, password) => request('PUT', `/api/users/${id}/password`, { password }),
+  deleteUser: (id) => request('DELETE', `/api/users/${id}`),
+  preferences: (id) => request('GET', `/api/songs/${id}/preferences`),
+  savePreferences: (id, prefs) => request('PUT', `/api/songs/${id}/preferences`, prefs),
+};

@@ -55,6 +55,14 @@ public class AppUser {
         createdAt = Instant.now();
     }
 
+    public void changeRole(Role role) {
+        this.role = role;
+    }
+
+    public void rename(String displayName) {
+        this.displayName = displayName;
+    }
+
     public void changePassword(String newHash) {
         this.passwordHash = newHash;
     }

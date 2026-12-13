@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Sign in · Chordbook</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon.svg">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<main class="login">
+  <h1>Chordbook</h1>
+  <form id="login-form">
+    <p id="message" class="message" role="alert" hidden></p>
+    <label>Username <input name="username" autocomplete="username" autocapitalize="off" required autofocus></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary" type="submit">Sign in</button>
+  </form>
+</main>
+<script type="module">
+  import { ensureCsrfCookie } from '/js/api.js';
+
+  if (localStorage.getItem('chordbook.settings')?.includes('"dark":true')) document.documentElement.classList.add('dark');
+  const message = document.getElementById('message');
+  const show = (text) => { message.textContent = text; message.hidden = false; };
+  const params = new URLSearchParams(location.search);
+  if (params.has('logout')) show('You have signed out.');
+  if (params.has('error')) show('Wrong username or password.');
+
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const token = await ensureCsrfCookie();
+    try {
+      const res = await fetch('/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-XSRF-TOKEN': token ?? '' },
+        body: new URLSearchParams(new FormData(e.target)),
+      });
+      if (!res.ok || res.url.includes('error')) return show('Wrong username or password.');
+      location.href = '/';
+    } catch {
+      show('Could not reach the server.');
+    }
+  });
+</script>
+</body>
+</html>

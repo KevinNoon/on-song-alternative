@@ -23,6 +23,10 @@ public class UserService {
         return repository.findAll();
     }
 
+    private AppUser find(long id) {
+        return repository.findById(id).orElseThrow(() -> new UserException("User " + id + " not found"));
+    }
+
     public AppUser byUsername(String username) {
         return repository.findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> new UserException("Unknown user " + username));
@@ -47,9 +51,34 @@ public class UserService {
         user.changePassword(passwordEncoder.encode(newPassword));
     }
 
+    /** Leader edit of another account. Refuses to demote the last leader or yourself (to avoid lock-out). */
+    @Transactional
+    public AppUser update(long id, String displayName, Role role, String requestedBy) {
+        AppUser user = find(id);
+        if (role != null && role != user.getRole()) {
+            if (user.getUsername().equalsIgnoreCase(requestedBy)) {
+                throw new UserException("You cannot change your own role");
+            }
+            if (user.getRole() == Role.LEADER && repository.countByRole(Role.LEADER) <= 1) {
+                throw new UserException("At least one leader is required");
+            }
+            user.changeRole(role);
+        }
+        if (displayName != null && !displayName.isBlank()) {
+            user.rename(displayName.strip());
+        }
+        return user;
+    }
+
+    /** Leader sets a new password for someone who has forgotten theirs. */
+    @Transactional
+    public void resetPassword(long id, String newPassword) {
+        find(id).changePassword(passwordEncoder.encode(newPassword));
+    }
+
     @Transactional
     public void delete(long id, String requestedBy) {
-        AppUser user = repository.findById(id).orElseThrow(() -> new UserException("User " + id + " not found"));
+        AppUser user = find(id);
         if (user.getUsername().equalsIgnoreCase(requestedBy)) {
             throw new UserException("You cannot delete your own account");
         }

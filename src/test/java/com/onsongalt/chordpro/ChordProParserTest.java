@@ -130,6 +130,14 @@ class ChordProParserTest {
     }
 
     @Test
+    void chordLineIsNotMergedIntoFollowingInlineChordLine() {
+        ChordSheet sheet = parser.parse("{title: X}\nG  A  Bm\n[G]Hold [A]on");
+
+        assertThat(sheet.sections().getFirst().lines()).hasSize(2);
+        assertThat(sheet.sections().getFirst().lines().get(1).text()).isEqualTo("Hold on");
+    }
+
+    @Test
     void stripsByteOrderMarkAndWindowsLineEndings() {
         ChordSheet sheet = parser.parse("﻿{title: BOM}\r\n[C]Hi\r\n");
 

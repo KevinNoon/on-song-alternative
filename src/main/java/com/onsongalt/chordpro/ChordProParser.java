@@ -217,7 +217,7 @@ public final class ChordProParser {
 
         private boolean isLyricText(String line) {
             String t = line.trim();
-            return !t.isEmpty() && !t.startsWith("{") && !t.startsWith("#") && !isChordLine(line)
+            return !t.isEmpty() && !t.startsWith("{") && !t.startsWith("#") && !t.contains("[") && !isChordLine(line)
                     && !PLAIN_HEADER.matcher(t).matches() && !CCLI_SONG.matcher(t).matches();
         }
 
