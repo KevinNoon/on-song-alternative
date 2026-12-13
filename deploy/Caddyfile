@@ -1,6 +1,12 @@
 # SITE_ADDRESS: your domain (chords.example.com) or a LAN name/IP (chordbook.lan, 192.168.1.50)
 # CADDY_TLS:    an email address for a free Let's Encrypt certificate (public domain),
 #               or "internal" for a home-network certificate from Caddy's own CA.
+{
+	# Browsers send no server name (SNI) when you browse to a bare IP address such as
+	# https://192.168.1.50, so tell Caddy which certificate to use in that case.
+	default_sni {$SITE_ADDRESS}
+}
+
 {$SITE_ADDRESS} {
 	tls {$CADDY_TLS}
 	encode zstd gzip
