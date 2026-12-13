@@ -1,0 +1,10 @@
+# Keep Unix line endings for files that run inside Linux containers, even on Windows checkouts.
+* text=auto
+mvnw text eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf
+deploy/Caddyfile text eol=lf
+*.yml text eol=lf
+.env.example text eol=lf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

@@ -5,6 +5,8 @@ FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
+# Windows checkouts can add CRLF line endings and drop the executable bit; undo both.
+RUN sed -i 's/\r$//' mvnw .mvn/wrapper/maven-wrapper.properties && chmod +x mvnw
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -q -B dependency:go-offline
 COPY src src
 # Tests run in CI / locally with ./mvnw test; skipping them here keeps image builds fast.
