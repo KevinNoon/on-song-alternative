@@ -51,69 +51,70 @@ Caddy makes its own certificate. Each device must trust Caddy's root certificate
 
 > Tip: if the band already uses Tailscale, `tailscale cert` gives you a trusted certificate without opening ports.
 
-## Running on a Windows PC
+## Recommended: an Ubuntu Server VM (on a Windows PC or anywhere)
 
-This works on Windows 10 (22H2) or Windows 11 through Docker Desktop. The PC has to be on and signed in whenever
-the band uses the app.
+Linux is the better host for an always-on server. Docker runs natively, it starts without anyone signing in, and
+updates rarely need a restart. A VM on the Windows PC works well.
 
-### Install
+### 1. Create the VM
 
-1. **WSL2:** open PowerShell as Administrator, run `wsl --install`, then restart the PC.
-2. **Docker Desktop:** install it from docker.com, and keep "Use WSL 2 based engine" ticked.
-   In Settings → General, tick **Start Docker Desktop when you sign in to your computer**.
-3. **Git for Windows:** install it, then in PowerShell:
-   ```powershell
-   cd $HOME
-   git clone https://github.com/KevinNoon/on-song-alternative.git
-   cd on-song-alternative
-   copy .env.example .env
-   notepad .env
-   ```
-   Line endings are handled for you: the repository forces Unix line endings on the files that run in Linux
-   containers, and the Docker build repairs `mvnw` if they were changed anyway.
-4. Start it: `docker compose up -d --build`. The first build takes a few minutes.
-5. In PowerShell **as Administrator**, from the project folder:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\deploy\windows-setup.ps1
-   ```
-   This script:
-   - opens ports 80 and 443 in Windows Firewall for private networks, and warns you if your network is set to Public
-   - stops the PC sleeping while it's plugged in
-   - prints the PC's LAN address
-   - saves `chordbook-root.crt` to your Desktop
+- **Ubuntu Server 24.04 LTS** ISO. Give the VM 2 CPUs, 2 GB RAM and a 20 GB disk.
+- **Networking must be bridged,** so the VM gets its own address on your home network and tablets can reach it:
+  - *Hyper-V:* Virtual Switch Manager → New **External** switch on your Wi-Fi/Ethernet adapter → attach the VM to it.
+  - *VirtualBox:* VM Settings → Network → Attached to: **Bridged Adapter**.
+  - (The default NAT/"Default Switch" setup hides the VM from the rest of the network, so avoid it.)
+- During install, tick **Install OpenSSH server**.
 
-### Settings for a home network
+### 2. Inside the VM
 
-- Put the address from step 5 in `.env`: `SITE_ADDRESS=192.168.1.50` and `CADDY_TLS=internal`. Then run
-  `docker compose up -d` again.
-- In your router, give the PC a **fixed IP**, often called a DHCP reservation. If the address changes, the
-  certificate and the home-screen icons stop matching.
-- Make sure nothing else on the PC uses ports 80 or 443, such as IIS or Skype's old setting. If `docker compose up`
-  says a port is in use, stop that program.
+```bash
+# Docker (official install script) and let your user run it
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER && newgrp docker
 
-### Trust the certificate on each device
+# Firewall: SSH + web
+sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw --force enable
 
-Send `chordbook-root.crt` from the Desktop to each tablet or phone by email, AirDrop or a USB cable. Then follow
-**Option B** in section 3 (iPad: install the profile, then turn on full trust; Android: install it as a CA certificate).
-You only need to do this once per device.
+# The app
+git clone https://github.com/KevinNoon/on-song-alternative.git
+cd on-song-alternative
+cp .env.example .env
+ip -4 addr show scope global | grep inet      # the VM's LAN address
+nano .env                                      # SITE_ADDRESS=<that address>, CADDY_TLS=internal, passwords
+docker compose up -d --build
 
-### Start automatically after a restart
-
-- Docker Desktop starts when you sign in, and the containers start with it (`restart: unless-stopped`).
-- Docker Desktop only runs after someone signs in. On a PC dedicated to this, turn on automatic sign-in:
-  press Win+R, run `netplwiz`, and untick "Users must enter a user name and password". On Windows 11, if that box is
-  missing, first turn off Settings → Accounts → Sign-in options → "For improved security, only allow Windows Hello
-  sign-in".
-- Windows Update restarts are fine: once the PC signs back in, everything starts again.
-
-### Backups on Windows
-
-```powershell
-.\deploy\backup.ps1
+# Certificate for the tablets (copy it off with scp, or just email it)
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ~/chordbook-root.crt
 ```
 
-To run it every night, open Task Scheduler → Create Basic Task → Daily, 3:00 AM → Start a program. Use
-`powershell.exe` with the arguments `-ExecutionPolicy Bypass -File "C:\Users\<you>\on-song-alternative\deploy\backup.ps1"`.
+From Windows you can pull the certificate across with `scp <user>@<vm-address>:chordbook-root.crt .`, then
+install it on each device (section 3, Option B).
+
+- **Fixed address:** set up a DHCP reservation for the VM in your router, so the address doesn't change.
+- **Nightly backups:** `crontab -e`, then add `0 3 * * * cd ~/on-song-alternative && ./deploy/backup.sh`.
+
+### 3. Start automatically
+
+- **Inside the VM:** nothing to do. Docker starts on boot and the containers come back (`restart: unless-stopped`).
+- **The VM itself, when Windows restarts:**
+  - *Hyper-V:* VM Settings → Automatic Start Action → **Always start this virtual machine automatically**. This
+    works before anyone signs in to Windows.
+  - *VirtualBox:* in Task Scheduler, create a task that runs **at startup** (tick "Run whether user is logged on or not"):
+    `"C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" startvm "Chordbook" --type headless`
+- **Keep the PC awake:** Settings → System → Power → set Sleep to **Never** while plugged in.
+
+## Alternative: directly on Windows (Docker Desktop)
+
+This works too, but Docker Desktop only runs while someone is signed in to Windows.
+
+1. `wsl --install` (as Administrator), restart, then install Docker Desktop with the WSL 2 engine and tick
+   **Start Docker Desktop when you sign in**.
+2. Clone the repo, `copy .env.example .env`, edit it, then run `docker compose up -d --build`. Line endings are
+   handled by `.gitattributes`, and the build fixes `mvnw` anyway.
+3. As Administrator: `powershell -ExecutionPolicy Bypass -File .\deploy\windows-setup.ps1`. It opens the firewall
+   for private networks, stops sleep, prints the LAN IP and puts `chordbook-root.crt` on the Desktop.
+4. For a dedicated PC, turn on auto sign-in (`netplwiz`) so the app returns after Windows Update restarts.
+   Backups: `.\deploy\backup.ps1`, which you can schedule in Task Scheduler.
 
 ## 4. Put it on the home screen
 
@@ -150,6 +151,7 @@ gunzip -c backups/chordbook-YYYYMMDD-HHMMSS.sql.gz | docker compose exec -T db p
 |---|---|
 | Browser warns about the certificate | Option B: install the root certificate on that device (step 3). |
 | Forgot the admin password | Another leader can reset it on the Users page. If there is no other leader: `docker compose exec db psql -U chordbook -c "delete from app_user"`, then restart. The admin account is recreated from `.env`. Songs and setlists are kept, but every user account and personal setting is removed, so re-invite the band. |
-| Tablets can't connect to a Windows PC | Set the network to Private, then re-run `windows-setup.ps1`. Check that the PC isn't asleep. |
+| Tablets can't reach the VM | The VM's network must be **bridged** (or a Hyper-V **External** switch). Check `sudo ufw status` and that the host PC isn't asleep. |
+| Tablets can't reach Docker Desktop on Windows | Set the network to Private, then re-run `windows-setup.ps1`. |
 | Logs | `docker compose logs -f app` |
 | Health | `https://<SITE_ADDRESS>/actuator/health` |
