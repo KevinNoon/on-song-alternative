@@ -20,8 +20,8 @@ public final class ChordProParser {
             Pattern.compile("^\\{\\s*([A-Za-z_-]+)(?:\\s*[:\\s]\\s*(.*?))?\\s*}$");
     private static final Pattern INLINE_CHORD = Pattern.compile("\\[([^\\]]*)]");
     private static final Pattern PLAIN_HEADER = Pattern.compile(
-            "^(?i)(intro|verse|pre-?chorus|chorus|refrain|bridge|tag|instrumental|interlude|turnaround|outro|ending)"
-                    + "(\\s*\\d+[a-z]?)?\\s*:?$");
+            "^(?i)[\\[(]?(intro|verse|pre-?chorus|chorus|refrain|bridge|tag|instrumental|interlude|turnaround|outro|ending)"
+                    + "(\\s*\\d+[a-z]?)?\\s*:?[\\])]?$");
     private static final Pattern CCLI_SONG =
             Pattern.compile("^(?i)CCLI\\s+Song\\s*(?:#|No\\.?|Number)?\\s*:?\\s*(\\d+)\\s*$");
     private static final Pattern FOOTER_NOISE = Pattern.compile(
@@ -29,7 +29,7 @@ public final class ChordProParser {
     private static final Pattern COPYRIGHT = Pattern.compile("^(?i)(©|\\(c\\)|copyright\\b).*");
     private static final Pattern CHORD_TOKEN = Pattern.compile(
             "^\\(?[A-G][#b]?(?:maj|min|m|M|dim|aug|sus|add|\\+|°|ø)?\\d*(?:(?:sus|add|maj|b|#)\\d+)*"
-                    + "(?:/[A-G][#b]?)?\\)?$|^N\\.?C\\.?$|^\\|+:?$|^:?\\|+$|^x\\d+$|^-$");
+                    + "(?:/[A-G][#b]?)?\\)?$|^N\\.?C\\.?$|^\\|+:?$|^:?\\|+$|^x\\d+$|^-$|^\\*+$|^/+$");
 
     private static final Pattern KEY_OF_CHORD = Pattern.compile("^([A-G][#b]?)(m(?!aj))?");
 
@@ -41,7 +41,7 @@ public final class ChordProParser {
     }
 
     /** Returns true when every whitespace-separated token looks like a chord (and at least one is a real chord). */
-    static boolean isChordLine(String line) {
+    public static boolean isChordLine(String line) {
         String trimmed = line.trim();
         if (trimmed.isEmpty() || trimmed.contains("[") || trimmed.startsWith("{")) {
             return false;
@@ -107,7 +107,8 @@ public final class ChordProParser {
                     continue;
                 }
                 if (PLAIN_HEADER.matcher(trimmed).matches()) {
-                    startSection(SectionType.fromLabel(trimmed), trimmed.replaceAll(":$", ""));
+                    String label = trimmed.replaceAll("^[\\[(]|[\\])]$", "").replaceAll(":$", "").strip();
+                    startSection(SectionType.fromLabel(label), label);
                     continue;
                 }
                 if (trimmed.isEmpty()) {

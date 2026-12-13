@@ -9,6 +9,9 @@ import com.onsongalt.web.SongDtos.SongDetail;
 import com.onsongalt.web.SongDtos.SongRequest;
 import com.onsongalt.web.SongDtos.SongSummary;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -38,10 +41,32 @@ class SongController {
 
     private final SongService songService;
     private final SongImportService importService;
+    private final com.onsongalt.importer.pdf.PdfImportService pdfImportService;
 
-    SongController(SongService songService, SongImportService importService) {
+    SongController(SongService songService, SongImportService importService,
+                   com.onsongalt.importer.pdf.PdfImportService pdfImportService) {
         this.songService = songService;
         this.importService = importService;
+        this.pdfImportService = pdfImportService;
+    }
+
+    record BatchImportRequest(@NotNull @Size(min = 1, max = 300) List<@NotBlank @Size(max = 200_000) String> sources) {
+    }
+
+    /** Step 1 of PDF import: split and convert, without saving. */
+    @PostMapping(path = "/import/pdf", consumes = "multipart/form-data")
+    List<com.onsongalt.importer.pdf.PdfImportService.Preview> previewPdf(@RequestPart("file") MultipartFile file) {
+        try {
+            return pdfImportService.preview(file.getBytes());
+        } catch (java.io.IOException e) {
+            throw new com.onsongalt.song.InvalidSongException("Could not read that PDF. Is it a text PDF rather than a scan?");
+        }
+    }
+
+    /** Step 2 of PDF import: save the songs the leader confirmed (possibly edited). */
+    @PostMapping("/import/batch")
+    List<ImportResult> importBatch(@Valid @RequestBody BatchImportRequest request, Principal principal) {
+        return importService.importSources(request.sources(), principal.getName());
     }
 
     @GetMapping

@@ -72,6 +72,12 @@ export const api = {
   createSetlist: (body) => request('POST', '/api/setlists', body),
   updateSetlist: (id, body) => request('PUT', `/api/setlists/${id}`, body),
   deleteSetlist: (id) => request('DELETE', `/api/setlists/${id}`),
+  previewPdf: (file) => {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    return request('POST', '/api/songs/import/pdf', form);
+  },
+  importSources: (sources) => request('POST', '/api/songs/import/batch', { sources }),
   preferences: (id) => request('GET', `/api/songs/${id}/preferences`),
   savePreferences: (id, prefs) => request('PUT', `/api/songs/${id}/preferences`, prefs),
 };

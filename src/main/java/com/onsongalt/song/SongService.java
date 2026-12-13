@@ -70,6 +70,15 @@ public class SongService {
         repository.delete(get(id));
     }
 
+    /** The library song this source would duplicate, if any. Used to flag duplicates in import previews. */
+    public Optional<Song> findExisting(String source) {
+        try {
+            return findDuplicate(parseMetadata(source, null));
+        } catch (InvalidSongException e) {
+            return Optional.empty();
+        }
+    }
+
     /** Same CCLI number, or (when either has none) the same normalised title and artist. */
     Optional<Song> findDuplicate(SongMetadata metadata) {
         if (metadata.ccliNumber() != null) {

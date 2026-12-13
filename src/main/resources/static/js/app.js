@@ -333,21 +333,32 @@ async function editScreen(id) {
 function importScreen() {
   keepAwake(false);
   if (!isLeader()) { location.hash = '#/'; return; }
-  const input = h('input', { type: 'file', multiple: true, accept: '.chordpro,.cho,.crd,.chopro,.pro,.txt,.onsong' });
+  const input = h('input', { type: 'file', multiple: true, accept: '.pdf,.chordpro,.cho,.crd,.chopro,.pro,.txt,.onsong' });
   const results = h('ul', { class: 'import-results', 'aria-live': 'polite' });
+  const previewHost = h('div', { class: 'pdf-preview' });
   const button = h('button', { class: 'btn primary', disabled: true }, 'Import');
   input.addEventListener('change', () => { button.disabled = input.files.length === 0; });
+
+  const showResults = (outcome) => {
+    results.append(...outcome.map((r) => h('li', { class: r.status.toLowerCase() },
+      h('strong', {}, { CREATED: 'Added', DUPLICATE: 'Already in library', FAILED: 'Failed' }[r.status]), ' ',
+      r.songId ? h('a', { href: `#/song/${r.songId}` }, r.title ?? r.fileName) : r.fileName,
+      r.message && r.status === 'FAILED' ? h('div', { class: 'meta' }, r.message) : null)));
+    const added = outcome.filter((r) => r.status === 'CREATED').length;
+    toast(`${added} of ${outcome.length} added`);
+  };
+
   button.addEventListener('click', async () => {
+    const files = [...input.files];
+    const pdfs = files.filter((f) => f.name.toLowerCase().endsWith('.pdf'));
+    const others = files.filter((f) => !pdfs.includes(f));
     button.disabled = true;
-    button.textContent = 'Importing…';
+    button.textContent = 'Reading…';
+    results.replaceChildren();
+    previewHost.replaceChildren();
     try {
-      const outcome = await api.importFiles(input.files);
-      results.replaceChildren(...outcome.map((r) => h('li', { class: r.status.toLowerCase() },
-        h('strong', {}, { CREATED: 'Added', DUPLICATE: 'Already in library', FAILED: 'Failed' }[r.status]), ' ',
-        r.songId ? h('a', { href: `#/song/${r.songId}` }, r.title ?? r.fileName) : r.fileName,
-        r.message && r.status === 'FAILED' ? h('div', { class: 'meta' }, r.message) : null)));
-      const added = outcome.filter((r) => r.status === 'CREATED').length;
-      toast(`${added} of ${outcome.length} added`);
+      if (others.length) showResults(await api.importFiles(others));
+      for (const pdf of pdfs) previewHost.append(await pdfPreview(pdf, showResults));
     } catch (e) {
       toast(errorText(e), true);
     } finally {
@@ -358,12 +369,54 @@ function importScreen() {
   app.replaceChildren(
     h('header', { class: 'topbar' },
       h('a', { class: 'btn icon', href: '#/', 'aria-label': 'Back to songs' }, '‹'),
-      h('h1', {}, 'Import from SongSelect')),
+      h('h1', {}, 'Import songs')),
     h('main', { class: 'import' },
-      h('ol', { class: 'hint' },
-        h('li', {}, 'In SongSelect, open a song and download its ChordPro file (or the lyrics .txt).'),
-        h('li', {}, 'Pick one or many downloaded files below and tap Import.')),
-      input, button, results));
+      h('ul', { class: 'hint' },
+        h('li', {}, 'SongSelect: download each song\'s ChordPro file (or lyrics .txt).'),
+        h('li', {}, 'Chord sheets with chords on the line above the lyrics: .txt or PDF. A PDF can hold many songs; '
+          + 'you\'ll see each song first so you can check the titles before importing.')),
+      input, button, previewHost, results));
+}
+
+/** Shows the songs found in one PDF; the leader edits titles, unticks songs, then imports. */
+async function pdfPreview(file, showResults) {
+  const songs = await api.previewPdf(file);
+  const wrap = h('section', { class: 'pdf-file' }, h('h2', {}, `${file.name}: ${songs.length} song${songs.length === 1 ? '' : 's'} found`));
+  if (!songs.length) {
+    wrap.append(h('p', { class: 'hint' }, 'No songs found. If this PDF is a scan (a picture of the page), it has no text to read.'));
+    return wrap;
+  }
+  const rows = songs.map((s) => {
+    const include = h('input', { type: 'checkbox', checked: !s.existingSongId, 'aria-label': `Import ${s.title}` });
+    const title = h('input', { value: s.title, 'aria-label': 'Title', maxlength: 200 });
+    const source = h('textarea', { class: 'editor small', spellcheck: 'false', 'aria-label': `ChordPro for ${s.title}` });
+    source.value = s.source;
+    title.addEventListener('input', () => {
+      source.value = source.value.replace(/^\{title:[^}]*\}/m, `{title: ${title.value.trim()}}`);
+    });
+    const row = h('li', {},
+      h('div', { class: 'pdf-song-head' }, include, title,
+        h('span', { class: 'meta' }, `page ${s.page}`),
+        s.chordLines === 0 ? h('span', { class: 'meta warn' }, 'no chords found') : null,
+        s.existingSongId ? h('a', { class: 'meta warn', href: `#/song/${s.existingSongId}` }, 'already in library') : null),
+      h('details', {}, h('summary', {}, 'Check or edit'), source));
+    return { include, source, row };
+  });
+  const go = h('button', { class: 'btn primary' }, 'Import ticked songs');
+  go.addEventListener('click', async () => {
+    const chosen = rows.filter((r) => r.include.checked).map((r) => r.source.value);
+    if (!chosen.length) { toast('Tick at least one song', true); return; }
+    go.disabled = true;
+    try {
+      showResults(await api.importSources(chosen));
+      wrap.remove();
+    } catch (e) {
+      toast(errorText(e), true);
+      go.disabled = false;
+    }
+  });
+  wrap.append(h('ol', { class: 'pdf-songs' }, rows.map((r) => r.row)), go);
+  return wrap;
 }
 
 function usersScreen() {

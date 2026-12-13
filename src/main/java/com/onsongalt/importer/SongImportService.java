@@ -40,6 +40,22 @@ public class SongImportService {
         return files.stream().map(file -> importOne(file, username)).toList();
     }
 
+    /** Imports already-converted sources (e.g. the songs a leader confirmed from a PDF preview). */
+    public List<ImportResult> importSources(List<String> sources, String username) {
+        return sources.stream().map(source -> {
+            String label = source.lines().filter(l -> l.startsWith("{title:")).findFirst()
+                    .map(l -> l.substring(7, l.length() - 1).strip()).orElse("Song");
+            try {
+                Song song = songService.create(source, null, username);
+                return ImportResult.created(label, song.getId(), song.getTitle());
+            } catch (DuplicateSongException e) {
+                return ImportResult.duplicate(label, e.existingId(), e.getMessage());
+            } catch (InvalidSongException e) {
+                return ImportResult.failed(label, e.getMessage());
+            }
+        }).toList();
+    }
+
     private ImportResult importOne(MultipartFile file, String username) {
         String name = file.getOriginalFilename() == null ? "unnamed" : file.getOriginalFilename();
         String extension = extension(name);

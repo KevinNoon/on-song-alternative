@@ -167,3 +167,15 @@ input[type=search], input:not([type]), input[type=password], input[type=date], s
 .users .section-title { font-size: 1.1rem; margin: 2rem 0 .25rem; }
 .users .add-user { margin-top: 2rem; }
 .invites:empty::after { content: 'None'; color: var(--muted); }
+
+/* ---------- PDF import preview ---------- */
+.pdf-file { margin: 1.5rem 0; display: grid; gap: .75rem; }
+.pdf-file h2 { margin: 0; font-size: 1.1rem; }
+.pdf-songs { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.pdf-songs li { border: 1px solid var(--line); border-radius: 10px; padding: .6rem; }
+.pdf-song-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.pdf-song-head input[type=checkbox] { width: 1.4rem; height: 1.4rem; flex: none; }
+.pdf-song-head input:not([type]) { flex: 1; min-width: 12rem; }
+.pdf-songs details summary { cursor: pointer; color: var(--accent); margin-top: .4rem; }
+.editor.small { min-height: 40vh; margin-top: .5rem; }
+.warn { color: var(--danger); }
