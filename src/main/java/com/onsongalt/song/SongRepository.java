@@ -10,6 +10,10 @@ import java.util.Optional;
 
 public interface SongRepository extends JpaRepository<Song, Long> {
 
+    long countByIdIn(java.util.Collection<Long> ids);
+
+    java.util.List<Song> findByIdIn(java.util.Collection<Long> ids);
+
     Optional<Song> findByCcliNumber(String ccliNumber);
 
     Optional<Song> findFirstBySearchTitle(String searchTitle);

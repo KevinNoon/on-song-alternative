@@ -20,6 +20,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
+    @ExceptionHandler(com.onsongalt.setlist.SetlistNotFoundException.class)
+    ProblemDetail setlistNotFound(com.onsongalt.setlist.SetlistNotFoundException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
     @ExceptionHandler(DuplicateSongException.class)
     ProblemDetail duplicate(DuplicateSongException e) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());

@@ -18,7 +18,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -87,12 +86,12 @@ class PreferenceIntegrationTest {
     }
 
     @Test
-    void loginPageAndAssetsArePublicButAppIsNot() throws Exception {
+    void appShellIsPublicButDataIsNot() throws Exception {
         mvc.perform(get("/login.html")).andExpect(status().isOk());
         mvc.perform(get("/css/app.css")).andExpect(status().isOk());
         mvc.perform(get("/js/api.js")).andExpect(status().isOk());
-        mvc.perform(get("/").accept(MediaType.TEXT_HTML))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/login.html"));
+        mvc.perform(get("/sw.js")).andExpect(status().isOk());
+        mvc.perform(get("/index.html")).andExpect(status().isOk());
+        mvc.perform(get("/api/setlists")).andExpect(status().isUnauthorized());
     }
 }

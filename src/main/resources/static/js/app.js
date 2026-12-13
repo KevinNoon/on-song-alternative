@@ -1,6 +1,10 @@
-import { api, ApiError } from './api.js';
+import { api } from './api.js';
 import { renderSheet } from './render.js';
-import { viewKeys } from './transpose.js';
+import { transposeKey, viewKeys } from './transpose.js';
+import { debounce, errorText, formatDate, h, toast } from './ui.js';
+import {
+  clearOfflineData, currentUser, flushPendingPreferences, loadSetlistBundle, savePreferences, savedSetlist,
+} from './offline.js';
 
 const $ = (sel) => document.querySelector(sel);
 const app = $('#app');
@@ -29,30 +33,7 @@ function applySettings() {
   $('meta[name=theme-color]').content = settings.dark ? '#111418' : '#ffffff';
 }
 
-// ---------- helpers ----------
-function h(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
-    else if (v === true) node.setAttribute(k, '');
-    else if (v !== false && v != null) node.setAttribute(k, v);
-  }
-  for (const c of children.flat()) if (c != null && c !== false) node.append(c);
-  return node;
-}
-function toast(message, isError = false) {
-  const t = h('div', { class: `toast${isError ? ' error' : ''}`, role: 'status' }, message);
-  document.body.append(t);
-  setTimeout(() => t.remove(), 3500);
-}
-function errorText(e) {
-  return e instanceof ApiError ? e.message : 'Network problem. Check your connection.';
-}
 const isLeader = () => me?.role === 'LEADER';
-const debounce = (fn, ms) => {
-  let t;
-  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
-};
 
 // ---------- screen wake lock (keeps the display on while a song is open) ----------
 async function keepAwake(on) {
@@ -122,13 +103,14 @@ async function libraryScreen(query = sessionStorage.getItem('chordbook.q') || ''
     h('header', { class: 'topbar' },
       h('h1', {}, 'Songs'),
       h('div', { class: 'actions' },
+        h('a', { class: 'btn primary', href: '#/setlists' }, 'Setlists'),
         isLeader() && h('a', { class: 'btn', href: '#/users' }, 'Users'),
         isLeader() && h('a', { class: 'btn', href: '#/import' }, 'Import'),
-        isLeader() && h('a', { class: 'btn primary', href: '#/new' }, 'New'),
+        isLeader() && h('a', { class: 'btn', href: '#/new' }, 'New song'),
         h('button', { class: 'btn', 'aria-label': 'Toggle dark mode',
           onclick: () => { settings.dark = !settings.dark; saveSettings(); } }, 'Dark'),
         h('a', { class: 'btn', href: '#/account' }, 'Account'),
-        h('button', { class: 'btn', onclick: () => api.logout().finally(() => { location.href = '/login.html?logout'; }) },
+        h('button', { class: 'btn', onclick: () => Promise.allSettled([api.logout(), clearOfflineData()]).finally(() => { location.href = '/login.html?logout'; }) },
           'Sign out'))),
     h('main', { class: 'library' }, search, list));
   await load(query);
@@ -144,7 +126,17 @@ async function songScreen(id) {
     location.hash = '#/';
     return;
   }
+  mountSongView({ song, prefs, backHref: '#/' });
+}
+
+/**
+ * Renders a song with its controls. Used for a single song and for each song of a setlist in performance mode.
+ * `bandTranspose` is the setlist's key change for everyone; personal transpose and capo apply on top.
+ * `nav` (performance mode) supplies position text and previous/next handlers.
+ */
+function mountSongView({ song, prefs, backHref, bandTranspose = 0, itemNotes = null, nav = null, onPrefs = null }) {
   keepAwake(true);
+  const id = song.id;
   const scrollKey = `chordbook.scroll.${id}`;
   let scrollSpeed = Number(localStorage.getItem(scrollKey)) || 5;
 
@@ -157,19 +149,21 @@ async function songScreen(id) {
 
   const persist = debounce(async () => {
     try {
-      prefs = await api.savePreferences(id, prefs);
+      prefs = await savePreferences(id, prefs);
+      onPrefs?.(prefs);
     } catch (e) {
       toast(`Couldn't save your settings: ${errorText(e)}`, true);
     }
   }, 500);
 
   const draw = () => {
-    const v = viewKeys(song.key, prefs.transpose, prefs.capo);
-    keyLabel.textContent = v.soundingKey ? `Key ${v.soundingKey}` : (prefs.transpose ? `${signed(prefs.transpose)}` : 'Key –');
+    const v = viewKeys(song.key, bandTranspose + prefs.transpose, prefs.capo);
+    const total = bandTranspose + prefs.transpose;
+    keyLabel.textContent = v.soundingKey ? `Key ${v.soundingKey}` : (total ? signed(total) : 'Key –');
     capoLabel.textContent = prefs.capo ? `Capo ${prefs.capo}${v.shapeKey ? ` (${v.shapeKey} shapes)` : ''}` : 'No capo';
     sheetHost.replaceChildren(renderSheet(song.sheet, { shift: v.shapeShift, useFlats: v.useFlats }));
-    notesView.textContent = prefs.notes ?? '';
-    notesView.hidden = !prefs.notes;
+    notesView.textContent = [itemNotes, prefs.notes].filter(Boolean).join('\n');
+    notesView.hidden = !itemNotes && !prefs.notes;
   };
   const change = (patch) => {
     prefs = { ...prefs, ...patch };
@@ -195,23 +189,31 @@ async function songScreen(id) {
   notesBox.addEventListener('input', debounce(() => change({ notes: notesBox.value }), 400));
 
   const meta = [song.artist, song.tempo && `${song.tempo} bpm`, song.time].filter(Boolean).join(' · ');
+  const main = h('main', { class: 'song', onclick: () => scroller && stopScroll() },
+    h('div', { class: 'song-info' }, keyLabel, capoLabel),
+    notesView,
+    sheetHost,
+    song.copyright || song.ccliNumber
+      ? h('footer', { class: 'credits' }, [song.copyright, song.ccliNumber && `CCLI Song # ${song.ccliNumber}`]
+        .filter(Boolean).join(' · '))
+      : null,
+    nav?.nextTitle ? h('div', { class: 'up-next' }, 'Next: ', h('strong', {}, nav.nextTitle)) : null);
+  if (nav) addSwipe(main, nav);
+
   app.replaceChildren(
     h('header', { class: 'topbar song-top' },
-      h('a', { class: 'btn icon', href: '#/', 'aria-label': 'Back to songs' }, '‹'),
+      h('a', { class: 'btn icon', href: backHref, 'aria-label': 'Back' }, '‹'),
       h('div', { class: 'song-heading' },
         h('h1', {}, song.title),
-        h('div', { class: 'meta' }, meta)),
-      isLeader() && h('a', { class: 'btn', href: `#/edit/${id}` }, 'Edit')),
-    h('main', { class: 'song', onclick: () => scroller && stopScroll() },
-      h('div', { class: 'song-info' }, keyLabel, capoLabel),
-      notesView,
-      sheetHost,
-      song.copyright || song.ccliNumber
-        ? h('footer', { class: 'credits' }, [song.copyright, song.ccliNumber && `CCLI Song # ${song.ccliNumber}`]
-          .filter(Boolean).join(' · '))
-        : null),
+        h('div', { class: 'meta' }, [nav?.position, meta].filter(Boolean).join(' · '))),
+      nav?.offline ? h('span', { class: 'badge', title: 'Showing the copy saved on this device' }, 'Offline') : null,
+      !nav && isLeader() && h('a', { class: 'btn', href: `#/edit/${id}` }, 'Edit')),
+    main,
     settingsPanel,
     h('nav', { class: 'toolbar', 'aria-label': 'Song controls' },
+      nav && h('div', { class: 'group' },
+        h('button', { class: 'btn', 'aria-label': 'Previous song', disabled: !nav.prev, onclick: () => nav.prev?.() }, '⏮'),
+        h('button', { class: 'btn', 'aria-label': 'Next song', disabled: !nav.next, onclick: () => nav.next?.() }, '⏭')),
       h('div', { class: 'group' },
         h('button', { class: 'btn', 'aria-label': 'Transpose down', onclick: () => change({ transpose: wrap(prefs.transpose - 1) }) }, '♭'),
         h('button', { class: 'btn', 'aria-label': 'Reset key', onclick: () => change({ transpose: 0 }) }, 'Key'),
@@ -231,6 +233,63 @@ async function songScreen(id) {
   draw();
   window.scrollTo(0, 0);
 }
+
+function addSwipe(target, nav) {
+  let start = null;
+  target.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  target.addEventListener('touchend', (e) => {
+    if (!start) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    start = null;
+    if (Math.abs(dx) < 80 || Math.abs(dx) < Math.abs(dy) * 2) return;
+    if (dx < 0) nav.next?.(); else nav.prev?.();
+  }, { passive: true });
+}
+
+// ---------- performance mode ----------
+let performance$ = null; // { id, bundle, offline } cached while moving between songs of one setlist
+
+async function playScreen(setlistId, index) {
+  if (performance$?.id !== setlistId) {
+    try {
+      const { bundle, offline } = await loadSetlistBundle(setlistId);
+      performance$ = { id: setlistId, bundle, offline: offline || !navigator.onLine };
+    } catch (e) {
+      toast(errorText(e), true);
+      location.hash = '#/setlists';
+      return;
+    }
+  }
+  const { bundle, offline } = performance$;
+  if (bundle.items.length === 0) {
+    toast('This setlist has no songs yet');
+    location.hash = `#/setlist/${setlistId}`;
+    return;
+  }
+  const i = Math.min(Math.max(index, 0), bundle.items.length - 1);
+  const item = bundle.items[i];
+  const go = (n) => { location.hash = `#/play/${setlistId}/${n}`; };
+  mountSongView({
+    song: item.song,
+    prefs: item.preferences,
+    bandTranspose: item.transpose,
+    itemNotes: item.notes,
+    backHref: `#/setlist/${setlistId}`,
+    onPrefs: (p) => { item.preferences = p; },
+    nav: {
+      position: `${i + 1} of ${bundle.items.length}`,
+      offline,
+      nextTitle: bundle.items[i + 1]?.song.title,
+      prev: i > 0 ? () => go(i - 1) : null,
+      next: i < bundle.items.length - 1 ? () => go(i + 1) : null,
+    },
+  });
+  currentNav = { prev: i > 0 ? () => go(i - 1) : null, next: i < bundle.items.length - 1 ? () => go(i + 1) : null };
+}
+let currentNav = null;
 
 const wrap = (n) => (n > 11 ? n - 12 : n < -11 ? n + 12 : n);
 const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
@@ -400,11 +459,177 @@ function accountScreen() {
       form));
 }
 
+// ---------- setlists ----------
+async function setlistsScreen() {
+  keepAwake(false);
+  const list = h('ul', { class: 'song-list setlists' });
+  app.replaceChildren(
+    h('header', { class: 'topbar' },
+      h('a', { class: 'btn icon', href: '#/', 'aria-label': 'Back to songs' }, '‹'),
+      h('h1', {}, 'Setlists'),
+      h('div', { class: 'actions' }, isLeader() && h('a', { class: 'btn primary', href: '#/setlist-edit/new' }, 'New'))),
+    h('main', { class: 'library' }, list));
+  try {
+    const setlists = await api.setlists();
+    list.replaceChildren(...(setlists.length ? setlists.map((s) => h('li', {},
+      h('a', { href: `#/setlist/${s.id}` },
+        h('span', { class: 'title' }, s.name),
+        h('span', { class: 'meta' }, `${formatDate(s.eventDate)} · ${s.songCount} song${s.songCount === 1 ? '' : 's'}`
+          + (savedSetlist(s.id) ? ' · saved offline' : '')))))
+      : [h('li', { class: 'empty' }, isLeader() ? 'No setlists yet. Tap New to make one.' : 'No setlists yet.')]));
+  } catch (e) {
+    // Offline: show what this device has saved.
+    const saved = Object.keys(localStorage).filter((k) => k.startsWith('chordbook.data.setlist.'))
+      .map((k) => JSON.parse(localStorage.getItem(k)));
+    list.replaceChildren(...(saved.length ? saved.map((s) => h('li', {},
+      h('a', { href: `#/setlist/${s.id}` }, h('span', { class: 'title' }, s.name),
+        h('span', { class: 'meta' }, `${formatDate(s.eventDate)} · saved on this device`))))
+      : [h('li', { class: 'empty' }, errorText(e))]));
+  }
+}
+
+async function setlistScreen(id) {
+  keepAwake(false);
+  performance$ = null; // reload the bundle when (re)starting the set
+  let result;
+  try {
+    result = await loadSetlistBundle(id);
+  } catch (e) {
+    toast(errorText(e), true);
+    location.hash = '#/setlists';
+    return;
+  }
+  const { bundle, saved } = result;
+  // A service worker may answer from its cache, so also trust the browser's own connectivity flag.
+  const offline = result.offline || !navigator.onLine;
+  performance$ = { id, bundle, offline };
+  const status = offline
+    ? `Offline: showing the copy saved on this device${bundle.savedAt ? ` (${new Date(bundle.savedAt).toLocaleString()})` : ''}`
+    : saved ? 'Saved on this device for offline use' : 'Could not save an offline copy (storage full)';
+
+  app.replaceChildren(
+    h('header', { class: 'topbar' },
+      h('a', { class: 'btn icon', href: '#/setlists', 'aria-label': 'Back to setlists' }, '‹'),
+      h('div', { class: 'song-heading' }, h('h1', {}, bundle.name), h('div', { class: 'meta' }, formatDate(bundle.eventDate))),
+      h('div', { class: 'actions' },
+        isLeader() && !offline && h('a', { class: 'btn', href: `#/setlist-edit/${id}` }, 'Edit'),
+        bundle.items.length > 0 && h('a', { class: 'btn primary', href: `#/play/${id}/0` }, 'Start'))),
+    h('main', { class: 'library' },
+      h('p', { class: `offline-status${offline ? ' is-offline' : ''}` }, status),
+      bundle.notes ? h('div', { class: 'notes-view' }, bundle.notes) : null,
+      h('ol', { class: 'song-list setlist-items' }, bundle.items.map((item, i) => {
+        const key = transposeKey(item.song.key, item.transpose);
+        return h('li', {}, h('a', { href: `#/play/${id}/${i}` },
+          h('span', { class: 'title' }, item.song.title),
+          h('span', { class: 'meta' }, [key && `Key ${key}${item.transpose ? ' (band key)' : ''}`, item.notes]
+            .filter(Boolean).join(' · '))));
+      }))));
+}
+
+async function setlistEditScreen(id) {
+  keepAwake(false);
+  if (!isLeader()) { location.hash = '#/setlists'; return; }
+  let setlist = { name: '', eventDate: null, notes: '', items: [] };
+  if (id) {
+    try { setlist = await api.setlist(id); } catch (e) { toast(errorText(e), true); location.hash = '#/setlists'; return; }
+  }
+  // Working copy of the running order: { song: {id,title,key}, transpose, notes }
+  const items = setlist.items.map((i) => ({ song: i.song, transpose: i.transpose, notes: i.notes ?? '' }));
+
+  const name = h('input', { value: setlist.name, required: true, maxlength: 200, placeholder: 'e.g. Sunday morning' });
+  const date = h('input', { type: 'date', value: setlist.eventDate ?? '' });
+  const notes = h('textarea', { rows: 2, maxlength: 4000, placeholder: 'Notes for the band (optional)' });
+  notes.value = setlist.notes ?? '';
+  const rows = h('ol', { class: 'edit-items' });
+
+  const keyOptions = (item) => Array.from({ length: 23 }, (_, n) => n - 11).map((t) => {
+    const k = transposeKey(item.song.key, t);
+    const label = t === 0 ? `${k ?? 'Original'} (original)` : `${k ?? ''} ${t > 0 ? '+' : ''}${t}`.trim();
+    return h('option', { value: t, selected: t === item.transpose }, label);
+  });
+  const move = (i, d) => {
+    const j = i + d;
+    if (j < 0 || j >= items.length) return;
+    [items[i], items[j]] = [items[j], items[i]];
+    drawRows();
+  };
+  const drawRows = () => {
+    rows.replaceChildren(...items.map((item, i) => h('li', {},
+      h('div', { class: 'item-title' }, h('strong', {}, `${i + 1}. ${item.song.title}`)),
+      h('div', { class: 'item-controls' },
+        h('select', { 'aria-label': `Band key for ${item.song.title}`, onchange: (e) => { item.transpose = Number(e.target.value); } },
+          keyOptions(item)),
+        h('input', { value: item.notes, placeholder: 'Note, e.g. 2x chorus', maxlength: 1000, 'aria-label': 'Note',
+          oninput: (e) => { item.notes = e.target.value; } }),
+        h('button', { class: 'btn', type: 'button', 'aria-label': 'Move up', disabled: i === 0, onclick: () => move(i, -1) }, '↑'),
+        h('button', { class: 'btn', type: 'button', 'aria-label': 'Move down', disabled: i === items.length - 1, onclick: () => move(i, 1) }, '↓'),
+        h('button', { class: 'btn danger', type: 'button', 'aria-label': 'Remove', onclick: () => { items.splice(i, 1); drawRows(); } }, '✕')))));
+    if (!items.length) rows.append(h('li', { class: 'empty' }, 'No songs yet. Search below to add some.'));
+  };
+
+  const search = h('input', { type: 'search', placeholder: 'Add a song: search title, artist or CCLI #', autocomplete: 'off' });
+  const results = h('ul', { class: 'add-results' });
+  search.addEventListener('input', debounce(async () => {
+    const q = search.value.trim();
+    if (!q) { results.replaceChildren(); return; }
+    try {
+      const page = await api.searchSongs(q);
+      results.replaceChildren(...page.items.slice(0, 15).map((s) => h('li', {},
+        h('button', { class: 'btn add', type: 'button', onclick: () => {
+          items.push({ song: s, transpose: 0, notes: '' });
+          drawRows();
+          toast(`Added ${s.title}`);
+        } }, '+ ', s.title, s.key ? h('span', { class: 'meta' }, ` · ${s.key}`) : null))));
+    } catch (e) { toast(errorText(e), true); }
+  }, 200));
+
+  const save = async () => {
+    if (!name.value.trim()) { toast('Give the setlist a name', true); name.focus(); return; }
+    const body = {
+      name: name.value.trim(),
+      eventDate: date.value || null,
+      notes: notes.value,
+      items: items.map((i) => ({ songId: i.song.id, transpose: i.transpose, notes: i.notes })),
+    };
+    try {
+      const saved = id ? await api.updateSetlist(id, body) : await api.createSetlist(body);
+      toast('Setlist saved');
+      location.hash = `#/setlist/${saved.id}`;
+    } catch (e) { toast(errorText(e), true); }
+  };
+  const remove = async () => {
+    if (!confirm(`Delete the setlist "${setlist.name}"? The songs stay in the library.`)) return;
+    try { await api.deleteSetlist(id); toast('Setlist deleted'); location.hash = '#/setlists'; } catch (e) { toast(errorText(e), true); }
+  };
+
+  app.replaceChildren(
+    h('header', { class: 'topbar' },
+      h('a', { class: 'btn icon', href: id ? `#/setlist/${id}` : '#/setlists', 'aria-label': 'Cancel' }, '‹'),
+      h('h1', {}, id ? 'Edit setlist' : 'New setlist'),
+      h('div', { class: 'actions' },
+        id && h('button', { class: 'btn danger', onclick: remove }, 'Delete'),
+        h('button', { class: 'btn primary', onclick: save }, 'Save'))),
+    h('main', { class: 'library setlist-edit' },
+      h('label', {}, 'Name', name),
+      h('label', {}, 'Date', date),
+      h('label', {}, 'Notes', notes),
+      h('h2', {}, 'Running order'),
+      rows,
+      search,
+      results));
+  drawRows();
+}
+
 // ---------- router ----------
 async function route() {
   stopScroll();
-  const [, screen, id] = location.hash.match(/^#\/([a-z]*)\/?(\d+)?/) ?? [];
+  const [, screen, id, index] = location.hash.match(/^#\/([a-z-]*)\/?(\d+)?\/?(\d+)?/) ?? [];
+  if (screen !== 'play') currentNav = null;
   switch (screen) {
+    case 'setlists': return setlistsScreen();
+    case 'setlist': return setlistScreen(Number(id));
+    case 'setlist-edit': return setlistEditScreen(id ? Number(id) : null);
+    case 'play': return playScreen(Number(id), Number(index ?? 0));
     case 'song': return songScreen(Number(id));
     case 'edit': return editScreen(Number(id));
     case 'new': return editScreen(null);
@@ -415,14 +640,32 @@ async function route() {
   }
 }
 
-// Bluetooth page-turner pedals send arrow / page keys. Step 3 adds next/previous song in a setlist.
+// Bluetooth page-turner pedals send arrow or page keys.
+// Left/Right always change song in a setlist. Down/PageDown/Space scroll a page, and at the bottom of a song move
+// to the next one; Up/PageUp scroll back, and at the top go to the previous song.
 document.addEventListener('keydown', (e) => {
-  if (!location.hash.startsWith('#/song/') || e.target.matches('input, textarea, select')) return;
-  const page = window.innerHeight * 0.85;
-  if (['ArrowDown', 'PageDown', 'ArrowRight', ' '].includes(e.key)) { window.scrollBy({ top: page, behavior: 'smooth' }); e.preventDefault(); }
-  if (['ArrowUp', 'PageUp', 'ArrowLeft'].includes(e.key)) { window.scrollBy({ top: -page, behavior: 'smooth' }); e.preventDefault(); }
+  const inSong = /^#\/(song|play)\//.test(location.hash);
+  if (!inSong || e.target.matches('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const page = window.innerHeight * 0.8;
+  const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+  const atTop = window.scrollY <= 4;
+  let handled = true;
+  if (e.key === 'ArrowRight') currentNav?.next?.();
+  else if (e.key === 'ArrowLeft') currentNav?.prev?.();
+  else if (['ArrowDown', 'PageDown', ' '].includes(e.key)) {
+    if (atBottom && currentNav?.next) currentNav.next(); else window.scrollBy({ top: page, behavior: 'smooth' });
+  } else if (['ArrowUp', 'PageUp'].includes(e.key)) {
+    if (atTop && currentNav?.prev) currentNav.prev(); else window.scrollBy({ top: -page, behavior: 'smooth' });
+  } else handled = false;
+  if (handled) e.preventDefault();
 });
 
 applySettings();
 window.addEventListener('hashchange', route);
-api.me().then((user) => { me = user; route(); }).catch((e) => toast(errorText(e), true));
+window.addEventListener('online', flushPendingPreferences);
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('/sw.js').catch(() => { /* offline shell unavailable; localStorage copies still work */ });
+}
+currentUser()
+  .then((user) => { me = user; route(); flushPendingPreferences(); })
+  .catch((e) => toast(errorText(e), true));

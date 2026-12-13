@@ -24,6 +24,13 @@ public class SongPreferenceService {
         return repository.findByUserIdAndSongId(userId, songId).map(Preferences::of).orElse(Preferences.DEFAULT);
     }
 
+    /** The user's settings for each of the given songs; songs without saved settings are absent. */
+    public java.util.Map<Long, Preferences> getAll(String username, java.util.Collection<Long> songIds) {
+        long userId = userService.byUsername(username).getId();
+        return repository.findByUserIdAndSongIdIn(userId, songIds).stream()
+                .collect(java.util.stream.Collectors.toMap(SongPreference::getSongId, Preferences::of));
+    }
+
     @Transactional
     public Preferences save(String username, long songId, Preferences preferences) {
         songService.get(songId); // 404 for unknown songs

@@ -11,6 +11,21 @@ Android devices just open it in the browser. No app store or sideloading needed.
   and managing users. Each member's transpose, capo and notes are saved per song on the server. The screen
   stays on while a song is open (Wake Lock API).
 
+- **Step 3 (done):** setlists (leader builds and reorders, sets a band key and a note per song), performance mode
+  (swipe, on-screen buttons or a Bluetooth pedal to change song) and offline mode.
+
+### Foot pedals
+
+Most Bluetooth page turners act as a keyboard. **Left/Right** change song. **Down/PageDown/Space** scroll a page,
+and at the end of a song move to the next one. **Up/PageUp** do the reverse.
+
+### Offline
+
+Opening a setlist saves a copy on the device, so the set still works if the venue Wi-Fi drops. Changes to your own
+key, capo or notes made while offline are sent when the connection returns. For the app itself to open with
+**no** network, the site must be served over HTTPS (step 4), because browsers only run service workers on secure
+sites. Signing out removes the saved copies from the device.
+
 Open `http://<server>:8080` on any tablet or phone and sign in. To make it feel like an app, use "Add to Home Screen"
 (Safari share menu, or the Chrome ⋮ menu on Android).
 
@@ -47,6 +62,8 @@ same title and artist) or `FAILED`.
 | POST / PUT / DELETE | `/api/songs[/{id}]` with body `{"source": "<ChordPro>"}` | leader |
 | POST | `/api/songs/import` (multipart `files`) | leader |
 | GET / PUT | `/api/songs/{id}/preferences` (`transpose`, `capo`, `notes`) | everyone (own settings) |
+| GET | `/api/setlists`, `/api/setlists/{id}`, `/api/setlists/{id}/offline` | everyone |
+| POST / PUT / DELETE | `/api/setlists[/{id}]` | leader |
 | GET | `/api/me`, PUT `/api/me/password` | everyone |
 | GET / POST / PUT / DELETE | `/api/users[/{id}]`, PUT `/api/users/{id}/password` | leader |
 

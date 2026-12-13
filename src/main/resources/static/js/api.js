@@ -63,6 +63,12 @@ export const api = {
   updateUser: (id, patch) => request('PUT', `/api/users/${id}`, patch),
   resetPassword: (id, password) => request('PUT', `/api/users/${id}/password`, { password }),
   deleteUser: (id) => request('DELETE', `/api/users/${id}`),
+  setlists: () => request('GET', '/api/setlists'),
+  setlist: (id) => request('GET', `/api/setlists/${id}`),
+  setlistOffline: (id) => request('GET', `/api/setlists/${id}/offline`),
+  createSetlist: (body) => request('POST', '/api/setlists', body),
+  updateSetlist: (id, body) => request('PUT', `/api/setlists/${id}`, body),
+  deleteSetlist: (id) => request('DELETE', `/api/setlists/${id}`),
   preferences: (id) => request('GET', `/api/songs/${id}/preferences`),
   savePreferences: (id, prefs) => request('PUT', `/api/songs/${id}/preferences`, prefs),
 };

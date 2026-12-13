@@ -21,11 +21,14 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/login.html", "/css/**", "/js/**", "/icons/**",
-                                "/manifest.webmanifest", "/api/csrf", "/actuator/health", "/error").permitAll()
+                        // The app shell holds no data; it is public so the service worker can cache it.
+                        .requestMatchers("/", "/index.html", "/login.html", "/css/**", "/js/**", "/icons/**",
+                                "/manifest.webmanifest", "/sw.js", "/api/csrf", "/actuator/health", "/error").permitAll()
                         .requestMatchers("/api/songs/*/preferences").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/songs/**").authenticated()
                         .requestMatchers("/api/songs/**").hasRole(LEADER)
+                        .requestMatchers(HttpMethod.GET, "/api/setlists/**").authenticated()
+                        .requestMatchers("/api/setlists/**").hasRole(LEADER)
                         .requestMatchers("/api/users/**").hasRole(LEADER)
                         .anyRequest().authenticated())
                 .formLogin(form -> form
