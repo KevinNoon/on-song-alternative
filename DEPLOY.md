@@ -58,7 +58,7 @@ updates rarely need a restart. A VM on the Windows PC works well.
 
 ### 1. Create the VM
 
-- **Ubuntu Server 24.04 LTS** ISO. Give the VM 2 CPUs, 2 GB RAM and a 20 GB disk.
+- **Ubuntu Server 26.04 LTS** ISO (24.04 LTS also works). Give the VM 2 CPUs, 2 GB RAM and a 20 GB disk.
 - **Networking must be bridged,** so the VM gets its own address on your home network and tablets can reach it:
   - *Hyper-V:* Virtual Switch Manager → New **External** switch on your Wi-Fi/Ethernet adapter → attach the VM to it.
   - *VirtualBox:* VM Settings → Network → Attached to: **Bridged Adapter**.
