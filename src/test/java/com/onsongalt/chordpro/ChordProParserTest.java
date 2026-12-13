@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -65,6 +66,32 @@ class ChordProParserTest {
         assertThat(sheet.sections()).extracting(Section::type)
                 .containsExactly(SectionType.VERSE, SectionType.CHORUS);
         assertThat(sheet.hasChords()).isFalse();
+    }
+
+    @Test
+    void importsPlainChordsOverLyricsHymn() {
+        ChordSheet sheet = parser.parse(resource("o-little-town.txt"));
+
+        assertThat(sheet.metadata().title()).isEqualTo("O little town of Bethlehem");
+        assertThat(sheet.metadata().key()).isEqualTo("G");
+        assertThat(sheet.sections()).extracting(Section::label).containsExactly("Verse 1", "Verse 2");
+        List<Line> verse1 = sheet.sections().getFirst().lines();
+        assertThat(verse1).hasSize(8).allMatch(Line::hasChords);
+        assertThat(verse1.get(1).segments()).containsExactly(
+                new Segment(null, "how st"),
+                new Segment("C", "ill we "),
+                new Segment("D", "see thee l"),
+                new Segment("G", "ie"));
+        assertThat(verse1.get(5).text()).isEqualTo("the everlasting light;");
+        assertThat(sheet.sections().get(1).lines().getLast().segments().getLast())
+                .isEqualTo(new Segment("D", "bove"));
+    }
+
+    @Test
+    void sheetsWithHeadingsAreNotRelabelled() {
+        ChordSheet sheet = parser.parse("Song\n\nChorus\nG\nLa la\n\nC\nLa");
+
+        assertThat(sheet.sections()).extracting(Section::label).containsExactly("Chorus");
     }
 
     @Test

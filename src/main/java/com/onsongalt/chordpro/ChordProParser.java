@@ -31,6 +31,8 @@ public final class ChordProParser {
             "^\\(?[A-G][#b]?(?:maj|min|m|M|dim|aug|sus|add|\\+|°|ø)?\\d*(?:(?:sus|add|maj|b|#)\\d+)*"
                     + "(?:/[A-G][#b]?)?\\)?$|^N\\.?C\\.?$|^\\|+:?$|^:?\\|+$|^x\\d+$|^-$");
 
+    private static final Pattern KEY_OF_CHORD = Pattern.compile("^([A-G][#b]?)(m(?!aj))?");
+
     public ChordSheet parse(String source) {
         if (source == null || source.isBlank()) {
             throw new ChordProParseException("Song is empty");
@@ -125,7 +127,54 @@ public final class ChordProParser {
                 currentLines.add(parseInline(raw));
             }
             flush();
-            return new ChordSheet(new SongMetadata(title, artist, key, tempo, time, capo, ccli, copyright), sections);
+            List<Section> result = hasDirectives ? sections : labelPlainParagraphs(sections);
+            if (key == null && !hasDirectives) {
+                key = guessKey(result);
+            }
+            return new ChordSheet(new SongMetadata(title, artist, key, tempo, time, capo, ccli, copyright), result);
+        }
+
+        /**
+         * Plain chord sheets often separate verses with blank lines and no headings.
+         * When a sheet has no headings at all, each paragraph becomes "Verse 1", "Verse 2", ...
+         */
+        private static List<Section> labelPlainParagraphs(List<Section> parsed) {
+            if (parsed.size() != 1 || parsed.getFirst().label() != null) {
+                return parsed;
+            }
+            List<List<Line>> paragraphs = new ArrayList<>();
+            List<Line> current = new ArrayList<>();
+            for (Line line : parsed.getFirst().lines()) {
+                if (line.isBlank()) {
+                    if (!current.isEmpty()) paragraphs.add(current);
+                    current = new ArrayList<>();
+                } else {
+                    current.add(line);
+                }
+            }
+            if (!current.isEmpty()) paragraphs.add(current);
+            if (paragraphs.size() < 2) {
+                return parsed;
+            }
+            List<Section> labelled = new ArrayList<>();
+            for (int n = 0; n < paragraphs.size(); n++) {
+                labelled.add(new Section(SectionType.VERSE, "Verse " + (n + 1), paragraphs.get(n)));
+            }
+            return labelled;
+        }
+
+        /** Best guess for plain sheets: the first chord of the song is almost always the key. */
+        private static String guessKey(List<Section> parsed) {
+            return parsed.stream()
+                    .flatMap(sec -> sec.lines().stream())
+                    .flatMap(l -> l.segments().stream())
+                    .map(Segment::chord)
+                    .filter(c -> c != null)
+                    .map(c -> KEY_OF_CHORD.matcher(c.replace("(", "")))
+                    .filter(Matcher::find)
+                    .map(m -> m.group(1) + (m.group(2) != null ? "m" : ""))
+                    .findFirst()
+                    .orElse(null);
         }
 
         /** Plain-text sheets (no directives) use the first non-blank line as the title. */
