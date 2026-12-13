@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: chordbook
+  datasource:
+    url: jdbc:h2:file:./data/chordbook;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  servlet:
+    multipart:
+      max-file-size: 1MB
+      max-request-size: 50MB
+
+chordbook:
+  bootstrap:
+    username: ${CHORDBOOK_ADMIN_USER:admin}
+    password: ${CHORDBOOK_ADMIN_PASSWORD:}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: postgres
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/chordbook}
+    username: ${DATABASE_USER:chordbook}
+    password: ${DATABASE_PASSWORD:}

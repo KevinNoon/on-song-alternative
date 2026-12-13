@@ -1,0 +1,86 @@
+package com.onsongalt.web;
+
+import com.onsongalt.importer.ImportResult;
+import com.onsongalt.importer.SongImportService;
+import com.onsongalt.song.Song;
+import com.onsongalt.song.SongService;
+import com.onsongalt.web.SongDtos.PageResponse;
+import com.onsongalt.web.SongDtos.SongDetail;
+import com.onsongalt.web.SongDtos.SongRequest;
+import com.onsongalt.web.SongDtos.SongSummary;
+import jakarta.validation.Valid;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.net.URI;
+import java.security.Principal;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/songs")
+class SongController {
+
+    private static final int MAX_PAGE_SIZE = 200;
+
+    private final SongService songService;
+    private final SongImportService importService;
+
+    SongController(SongService songService, SongImportService importService) {
+        this.songService = songService;
+        this.importService = importService;
+    }
+
+    @GetMapping
+    PageResponse<SongSummary> search(@RequestParam(defaultValue = "") String q,
+                                     @RequestParam(defaultValue = "0") int page,
+                                     @RequestParam(defaultValue = "50") int size) {
+        var pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE),
+                Sort.by("searchTitle"));
+        return PageResponse.of(songService.search(q, pageable), SongSummary::of);
+    }
+
+    @GetMapping("/{id}")
+    SongDetail get(@PathVariable long id) {
+        Song song = songService.get(id);
+        return SongDetail.of(song, songService.parse(song));
+    }
+
+    @PostMapping
+    ResponseEntity<SongDetail> create(@Valid @RequestBody SongRequest request, Principal principal) {
+        Song song = songService.create(request.source(), null, principal.getName());
+        return ResponseEntity.created(URI.create("/api/songs/" + song.getId()))
+                .body(SongDetail.of(song, songService.parse(song)));
+    }
+
+    @PutMapping("/{id}")
+    SongDetail update(@PathVariable long id, @Valid @RequestBody SongRequest request) {
+        Song song = songService.update(id, request.source());
+        return SongDetail.of(song, songService.parse(song));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@PathVariable long id) {
+        songService.delete(id);
+    }
+
+    /** Bulk import of SongSelect / ChordPro downloads. Always 200; check each result's status. */
+    @PostMapping(path = "/import", consumes = "multipart/form-data")
+    List<ImportResult> importFiles(@RequestPart("files") List<MultipartFile> files, Principal principal) {
+        return importService.importFiles(files, principal.getName());
+    }
+}
