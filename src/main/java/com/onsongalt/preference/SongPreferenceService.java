@@ -19,9 +19,11 @@ public class SongPreferenceService {
         this.songService = songService;
     }
 
+    /** The user's settings, or the song's own defaults (its {capo: n} line) when they have saved none. */
     public Preferences get(String username, long songId) {
         long userId = userService.byUsername(username).getId();
-        return repository.findByUserIdAndSongId(userId, songId).map(Preferences::of).orElse(Preferences.DEFAULT);
+        return repository.findByUserIdAndSongId(userId, songId).map(Preferences::of)
+                .orElseGet(() -> Preferences.defaultsFor(songService.get(songId)));
     }
 
     /** The user's settings for each of the given songs; songs without saved settings are absent. */

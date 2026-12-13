@@ -17,6 +17,12 @@ public record Preferences(
 
     public static final Preferences DEFAULT = new Preferences(0, 0, null);
 
+    /** Starting point before a user changes anything: the capo written in the song, if any. */
+    public static Preferences defaultsFor(com.onsongalt.song.Song song) {
+        Integer capo = song.getCapo();
+        return capo == null || capo < 0 || capo > 11 ? DEFAULT : new Preferences(0, capo, null);
+    }
+
     static Preferences of(SongPreference p) {
         return new Preferences(p.getTranspose(), p.getCapo(), p.getNotes());
     }

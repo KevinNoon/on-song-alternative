@@ -302,7 +302,7 @@ async function editScreen(id) {
     try { song = await api.song(id); } catch (e) { toast(errorText(e), true); location.hash = '#/'; return; }
   }
   const source = h('textarea', { class: 'editor', spellcheck: 'false', autocapitalize: 'off', 'aria-label': 'ChordPro source' });
-  source.value = song?.source ?? '{title: }\n{artist: }\n{key: }\n\n{comment: Verse 1}\n[G]Lyrics go [C]here\n';
+  source.value = song?.source ?? '{title: }\n{artist: }\n{key: }\n{capo: 0}\n\n{comment: Verse 1}\n[G]Lyrics go [C]here\n';
   const save = async () => {
     try {
       const saved = id ? await api.updateSong(id, source.value) : await api.createSong(source.value);

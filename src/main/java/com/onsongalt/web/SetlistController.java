@@ -110,7 +110,7 @@ class SetlistController {
                 .map(i -> {
                     Song song = songs.get(i.getSongId());
                     return new OfflineItem(SongDetail.of(song, songService.parse(song)), i.getTranspose(), i.getNotes(),
-                            prefs.getOrDefault(song.getId(), Preferences.DEFAULT));
+                            prefs.getOrDefault(song.getId(), Preferences.defaultsFor(song)));
                 })
                 .toList();
         return new OfflineBundle(setlist.getId(), setlist.getName(), setlist.getEventDate(), setlist.getNotes(),

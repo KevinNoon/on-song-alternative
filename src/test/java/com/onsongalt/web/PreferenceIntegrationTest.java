@@ -51,6 +51,18 @@ class PreferenceIntegrationTest {
     }
 
     @Test
+    void capoWrittenInTheSongIsTheDefault() throws Exception {
+        long withCapo = songService.create("{title: Capo Song}\n{key: A}\n{capo: 2}\n[G]La", null, "leader").getId();
+        mvc.perform(get("/api/songs/{id}/preferences", withCapo).with(httpBasic("singer", "singer-pass")))
+                .andExpect(jsonPath("$.capo").value(2));
+        mvc.perform(put("/api/songs/{id}/preferences", withCapo).with(httpBasic("singer", "singer-pass")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"transpose\": 0, \"capo\": 0}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/songs/{id}/preferences", withCapo).with(httpBasic("singer", "singer-pass")))
+                .andExpect(jsonPath("$.capo").value(0));
+    }
+
+    @Test
     void membersKeepTheirOwnSettings() throws Exception {
         mvc.perform(put("/api/songs/{id}/preferences", songId).with(httpBasic("singer", "singer-pass")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"transpose\": -2, \"capo\": 0, \"notes\": \"Start soft\"}"))
