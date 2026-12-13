@@ -12,6 +12,23 @@ spring:
       max-file-size: 1MB
       max-request-size: 50MB
 
+server:
+  # Trust X-Forwarded-* from the reverse proxy (Caddy) so redirects and cookies use https.
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      timeout: 30d
+      cookie:
+        secure: ${COOKIE_SECURE:false}
+        same-site: lax
+        http-only: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
 chordbook:
   bootstrap:
     username: ${CHORDBOOK_ADMIN_USER:admin}

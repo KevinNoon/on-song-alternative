@@ -25,6 +25,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
+    @ExceptionHandler(com.onsongalt.invite.InviteException.class)
+    ProblemDetail invite(com.onsongalt.invite.InviteException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.GONE, e.getMessage());
+    }
+
     @ExceptionHandler(DuplicateSongException.class)
     ProblemDetail duplicate(DuplicateSongException e) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());

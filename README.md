@@ -14,6 +14,9 @@ Android devices just open it in the browser. No app store or sideloading needed.
 - **Step 3 (done):** setlists (leader builds and reorders, sets a band key and a note per song), performance mode
   (swipe, on-screen buttons or a Bluetooth pedal to change song) and offline mode.
 
+- **Step 4 (done):** Docker Compose deployment (app + Postgres + Caddy HTTPS), invite links, backups, CI.
+  See **[DEPLOY.md](DEPLOY.md)**.
+
 ### Foot pedals
 
 Most Bluetooth page turners act as a keyboard. **Left/Right** change song. **Down/PageDown/Space** scroll a page,
@@ -25,6 +28,11 @@ Opening a setlist saves a copy on the device, so the set still works if the venu
 key, capo or notes made while offline are sent when the connection returns. For the app itself to open with
 **no** network, the site must be served over HTTPS (step 4), because browsers only run service workers on secure
 sites. Signing out removes the saved copies from the device.
+
+### Invite links
+
+On **Users**, a leader creates a single-use link that lasts 7 days and shares it. The person opens it and picks
+their own username and password. Only a hash of the token is stored on the server.
 
 Open `http://<server>:8080` on any tablet or phone and sign in. To make it feel like an app, use "Add to Home Screen"
 (Safari share menu, or the Chrome ⋮ menu on Android).
@@ -64,6 +72,8 @@ same title and artist) or `FAILED`.
 | GET / PUT | `/api/songs/{id}/preferences` (`transpose`, `capo`, `notes`) | everyone (own settings) |
 | GET | `/api/setlists`, `/api/setlists/{id}`, `/api/setlists/{id}/offline` | everyone |
 | POST / PUT / DELETE | `/api/setlists[/{id}]` | leader |
+| GET / POST / DELETE | `/api/invites[/{id}]` | leader |
+| GET / POST | `/api/public/invites/{token}` (look up / accept) | anyone with the link |
 | GET | `/api/me`, PUT `/api/me/password` | everyone |
 | GET / POST / PUT / DELETE | `/api/users[/{id}]`, PUT `/api/users/{id}/password` | leader |
 

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="referrer" content="no-referrer">
+  <title>Join the band · Chordbook</title>
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<main class="login">
+  <h1>Join the band</h1>
+  <p id="message" class="message" role="alert" hidden></p>
+  <form id="invite-form" hidden>
+    <p id="intro"></p>
+    <label>Your name <input name="displayName" maxlength="100" autocomplete="name"></label>
+    <label>Username <input name="username" required maxlength="50" autocapitalize="off" autocomplete="username"
+                           pattern="[A-Za-z0-9._\-]+" title="Letters, numbers, dots, dashes or underscores"></label>
+    <label>Password <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+    <button class="btn primary" type="submit">Create my login</button>
+  </form>
+</main>
+<script type="module">
+  import { ensureCsrfCookie } from '/js/api.js';
+
+  const token = new URLSearchParams(location.search).get('token') ?? '';
+  // Keep the secret out of the address bar and browser history once read.
+  history.replaceState(null, '', '/invite.html');
+  const message = document.getElementById('message');
+  const form = document.getElementById('invite-form');
+  const show = (text) => { message.textContent = text; message.hidden = false; };
+  const url = `/api/public/invites/${encodeURIComponent(token)}`;
+
+  try {
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.detail);
+    document.getElementById('intro').textContent =
+      `You've been invited as a ${body.role === 'LEADER' ? 'band leader' : 'band member'}. Choose a username and password.`;
+    if (body.displayName) form.elements.displayName.value = body.displayName;
+    form.hidden = false;
+  } catch (e) {
+    show(e.message || 'This invite link is invalid or has expired.');
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const csrf = await ensureCsrfCookie();
+    const res = await fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': csrf ?? '' },
+      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+    }).catch(() => null);
+    if (!res) return show('Could not reach the server.');
+    if (res.ok) {
+      form.hidden = true;
+      show('Done! Sign in with your new username and password.');
+      setTimeout(() => { location.href = '/login.html'; }, 1500);
+      return;
+    }
+    const body = await res.json().catch(() => ({}));
+    show(body.detail || 'Please check the form and try again.');
+  });
+</script>
+</body>
+</html>

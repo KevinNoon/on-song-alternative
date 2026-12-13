@@ -159,3 +159,11 @@ input[type=search], input:not([type]), input[type=password], input[type=date], s
 @media (max-width: 560px) { .item-controls { grid-template-columns: 1fr auto auto auto; } .item-controls input { grid-column: 1 / -1; grid-row: 2; } }
 .add-results { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; }
 .add-results .btn.add { width: 100%; justify-content: flex-start; font-weight: 500; }
+
+/* ---------- invites ---------- */
+.invite-link { display: grid; gap: .5rem; padding: .75rem; border: 1px dashed var(--accent); border-radius: 10px; }
+.invite-link[hidden] { display: none; }
+.invite-link p { margin: 0; font-weight: 600; }
+.users .section-title { font-size: 1.1rem; margin: 2rem 0 .25rem; }
+.users .add-user { margin-top: 2rem; }
+.invites:empty::after { content: 'None'; color: var(--muted); }

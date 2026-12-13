@@ -425,12 +425,55 @@ function usersScreen() {
     }
   });
 
+  // ----- invite links -----
+  const invites = h('ul', { class: 'user-list invites' });
+  const linkBox = h('div', { class: 'invite-link', hidden: true });
+  const loadInvites = async () => {
+    try {
+      const pending = await api.invites();
+      invites.replaceChildren(...pending.map((i) => h('li', {},
+        h('div', { class: 'who' }, h('strong', {}, i.displayName || 'Anyone with the link'), ' ',
+          h('span', { class: 'meta' }, `${i.role === 'LEADER' ? 'Leader' : 'Member'} · expires ${new Date(i.expiresAt).toLocaleDateString()}`)),
+        h('button', { class: 'btn danger', onclick: async () => {
+          try { await api.revokeInvite(i.id); toast('Invite cancelled'); loadInvites(); } catch (err) { toast(errorText(err), true); }
+        } }, 'Cancel'))));
+    } catch (e) { toast(errorText(e), true); }
+  };
+  const inviteForm = h('form', { class: 'add-user' },
+    h('h2', {}, 'Invite with a link'),
+    h('p', { class: 'hint' }, 'They choose their own username and password. Links work once and last 7 days.'),
+    h('label', {}, 'Name (optional)', h('input', { name: 'displayName', maxlength: 100, placeholder: 'e.g. Alex (keys)' })),
+    h('label', {}, 'Role', roleSelect('MEMBER')),
+    h('button', { class: 'btn primary', type: 'submit' }, 'Create invite link'),
+    linkBox);
+  inviteForm.querySelector('select').name = 'role';
+  inviteForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const created = await api.createInvite(Object.fromEntries(new FormData(inviteForm)));
+      const url = `${location.origin}/invite.html?token=${encodeURIComponent(created.token)}`;
+      const field = h('input', { value: url, readonly: true, 'aria-label': 'Invite link', onfocus: (ev) => ev.target.select() });
+      linkBox.replaceChildren(
+        h('p', {}, 'Send this link to them. It is only shown once.'),
+        field,
+        h('div', { class: 'user-actions' },
+          h('button', { class: 'btn', type: 'button', onclick: async () => {
+            try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { field.select(); toast('Select the link and copy it'); }
+          } }, 'Copy'),
+          navigator.share && h('button', { class: 'btn', type: 'button', onclick: () => navigator.share({ title: 'Join the band on Chordbook', url }).catch(() => {}) }, 'Share')));
+      linkBox.hidden = false;
+      inviteForm.reset();
+      loadInvites();
+    } catch (err) { toast(errorText(err), true); }
+  });
+
   app.replaceChildren(
     h('header', { class: 'topbar' },
       h('a', { class: 'btn icon', href: '#/', 'aria-label': 'Back to songs' }, '‹'),
       h('h1', {}, 'Users')),
-    h('main', { class: 'users' }, list, form));
+    h('main', { class: 'users' }, list, inviteForm, h('h2', { class: 'section-title' }, 'Open invites'), invites, form));
   load();
+  loadInvites();
 }
 
 function accountScreen() {
