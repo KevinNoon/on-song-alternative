@@ -39,3 +39,17 @@ test('capo shows playable shapes while key shows what sounds', () => {
   assert.equal(v.shapeShift, -2);
   assert.equal(viewKeys('G', 1, 0).useFlats, true); // Ab
 });
+
+test('keyChoices lists all 12 keys from C with the personal shift for each', async () => {
+  const { keyChoices } = await import('../../main/resources/static/js/transpose.js');
+  const g = keyChoices('G');
+  assert.deepEqual(g.map((c) => c.key), ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']);
+  assert.equal(g.find((c) => c.key === 'G').transpose, 0);
+  assert.equal(g.find((c) => c.key === 'A').transpose, 2);
+  assert.equal(g.find((c) => c.key === 'C').transpose, 5);
+  assert.equal(g.find((c) => c.key === 'D').transpose, -5);
+  // Band already moved the song up 2 (to A): picking A means no personal shift.
+  assert.equal(keyChoices('G', 2).find((c) => c.key === 'A').transpose, 0);
+  assert.deepEqual(keyChoices('Em').slice(0, 2).map((c) => c.key), ['Cm', 'C#m']);
+  assert.equal(keyChoices(null).length, 12);
+});

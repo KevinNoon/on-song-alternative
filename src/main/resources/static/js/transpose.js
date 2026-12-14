@@ -60,3 +60,16 @@ export function viewKeys(writtenKey, transpose, capo) {
   const shapeKey = transposeKey(writtenKey, shapeShift);
   return { soundingKey, shapeKey, shapeShift, useFlats: prefersFlats(shapeKey) };
 }
+
+/**
+ * The 12 keys a player can pick for a song, in pitch order from C.
+ * `transpose` is the personal shift (−5…+6) that makes the song sound in `key` given the band's shift.
+ * Without a written key the choices are plain semitone shifts.
+ */
+export function keyChoices(writtenKey, bandTranspose = 0) {
+  const shifts = Array.from({ length: 12 }, (_, i) => i - 5);
+  const sounding = (t) => transposeKey(writtenKey, bandTranspose + t);
+  if (!sounding(0)) return shifts.map((t) => ({ key: t > 0 ? `+${t}` : `${t}`, transpose: t }));
+  const pitch = (key) => INDEX[KEY.exec(key)[1]];
+  return shifts.map((t) => ({ key: sounding(t), transpose: t })).sort((a, b) => pitch(a.key) - pitch(b.key));
+}

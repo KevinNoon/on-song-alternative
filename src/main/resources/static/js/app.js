@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { renderSheet } from './render.js';
-import { transposeKey, viewKeys } from './transpose.js';
+import { keyChoices, transposeKey, viewKeys } from './transpose.js';
 import { debounce, errorText, formatDate, h, toast } from './ui.js';
 import {
   clearOfflineData, currentUser, flushPendingPreferences, loadSetlistBundle, savePreferences, savedSetlist,
@@ -140,7 +140,7 @@ function mountSongView({ song, prefs, backHref, bandTranspose = 0, itemNotes = n
   const scrollKey = `chordbook.scroll.${id}`;
   let scrollSpeed = Number(localStorage.getItem(scrollKey)) || 5;
 
-  const keyLabel = h('span', { class: 'key-label' });
+  const keyLabel = h('button', { class: 'key-label', type: 'button', 'aria-label': 'Choose key', onclick: () => openKeyPicker() });
   const capoLabel = h('span', { class: 'capo-label' });
   const sheetHost = h('div', { class: 'sheet-host' });
   const notesBox = h('textarea', { class: 'notes-input', rows: 3, placeholder: 'Your private notes for this song' });
@@ -169,6 +169,27 @@ function mountSongView({ song, prefs, backHref, bandTranspose = 0, itemNotes = n
     prefs = { ...prefs, ...patch };
     draw();
     persist();
+  };
+
+  // Tap "Key" to jump straight to any key; the choice is saved as this user's personal transpose.
+  const openKeyPicker = () => {
+    const original = transposeKey(song.key, bandTranspose);
+    const dialog = h('dialog', { class: 'key-picker', 'aria-label': 'Choose key',
+      onclose: () => dialog.remove(),
+      onclick: (e) => { if (e.target === dialog) dialog.close(); } },
+      h('div', { class: 'key-picker-body' },
+        h('h2', {}, 'Choose key'),
+        h('div', { class: 'key-grid' }, keyChoices(song.key, bandTranspose).map((c) =>
+          h('button', { type: 'button', class: `btn key-choice${c.transpose === prefs.transpose ? ' current' : ''}`,
+            'aria-pressed': String(c.transpose === prefs.transpose),
+            onclick: () => { change({ transpose: c.transpose }); dialog.close(); } },
+            c.key, c.transpose === 0 ? h('small', {}, original ? 'original' : '') : null))),
+        h('div', { class: 'key-picker-actions' },
+          h('button', { type: 'button', class: 'btn', onclick: () => { change({ transpose: 0 }); dialog.close(); } },
+            original ? `Original (${original})` : 'Original'),
+          h('button', { type: 'button', class: 'btn primary', onclick: () => dialog.close() }, 'Close'))));
+    document.body.append(dialog);
+    dialog.showModal();
   };
 
   const settingsPanel = h('div', { class: 'panel', hidden: true },
@@ -216,7 +237,7 @@ function mountSongView({ song, prefs, backHref, bandTranspose = 0, itemNotes = n
         h('button', { class: 'btn', 'aria-label': 'Next song', disabled: !nav.next, onclick: () => nav.next?.() }, '⏭')),
       h('div', { class: 'group' },
         h('button', { class: 'btn', 'aria-label': 'Transpose down', onclick: () => change({ transpose: wrap(prefs.transpose - 1) }) }, '♭'),
-        h('button', { class: 'btn', 'aria-label': 'Reset key', onclick: () => change({ transpose: 0 }) }, 'Key'),
+        h('button', { class: 'btn', 'aria-label': 'Choose key', onclick: () => openKeyPicker() }, 'Key'),
         h('button', { class: 'btn', 'aria-label': 'Transpose up', onclick: () => change({ transpose: wrap(prefs.transpose + 1) }) }, '♯')),
       h('div', { class: 'group' },
         h('button', { class: 'btn', 'aria-label': 'Smaller text', onclick: () => { settings.fontSize = Math.max(12, settings.fontSize - 2); saveSettings(); } }, 'A−'),
