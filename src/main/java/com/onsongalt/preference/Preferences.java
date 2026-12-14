@@ -9,21 +9,23 @@ import jakarta.validation.constraints.Size;
  *
  * @param transpose semitones relative to the song's written key, -11..11
  * @param capo      capo fret; chords are displayed as the shapes played with this capo
+ * @param spelling  sharps or flats for keys with two names; null = automatic
  */
 public record Preferences(
         @Min(-11) @Max(11) int transpose,
         @Min(0) @Max(11) int capo,
-        @Size(max = 4000) String notes) {
+        @Size(max = 4000) String notes,
+        Spelling spelling) {
 
-    public static final Preferences DEFAULT = new Preferences(0, 0, null);
+    public static final Preferences DEFAULT = new Preferences(0, 0, null, null);
 
     /** Starting point before a user changes anything: the capo written in the song, if any. */
     public static Preferences defaultsFor(com.onsongalt.song.Song song) {
         Integer capo = song.getCapo();
-        return capo == null || capo < 0 || capo > 11 ? DEFAULT : new Preferences(0, capo, null);
+        return capo == null || capo < 0 || capo > 11 ? DEFAULT : new Preferences(0, capo, null, null);
     }
 
     static Preferences of(SongPreference p) {
-        return new Preferences(p.getTranspose(), p.getCapo(), p.getNotes());
+        return new Preferences(p.getTranspose(), p.getCapo(), p.getNotes(), p.getSpelling());
     }
 }

@@ -40,16 +40,36 @@ test('capo shows playable shapes while key shows what sounds', () => {
   assert.equal(viewKeys('G', 1, 0).useFlats, true); // Ab
 });
 
-test('keyChoices lists all 12 keys from C with the personal shift for each', async () => {
+test('keyChoices lists 12 pitch groups from C, with both names for black keys', async () => {
   const { keyChoices } = await import('../../main/resources/static/js/transpose.js');
   const g = keyChoices('G');
-  assert.deepEqual(g.map((c) => c.key), ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']);
-  assert.equal(g.find((c) => c.key === 'G').transpose, 0);
-  assert.equal(g.find((c) => c.key === 'A').transpose, 2);
-  assert.equal(g.find((c) => c.key === 'C').transpose, 5);
-  assert.equal(g.find((c) => c.key === 'D').transpose, -5);
+  assert.deepEqual(g.map((grp) => grp.map((c) => c.key).join('/')),
+    ['C', 'C#/Db', 'D', 'D#/Eb', 'E', 'F', 'F#/Gb', 'G', 'G#/Ab', 'A', 'A#/Bb', 'B']);
+  const find = (choices, key) => choices.flat().find((c) => c.key === key);
+  assert.equal(find(g, 'G').transpose, 0);
+  assert.equal(find(g, 'A').transpose, 2);
+  assert.equal(find(g, 'C').transpose, 5);
+  assert.equal(find(g, 'D').transpose, -5);
+  assert.deepEqual([find(g, 'Db').transpose, find(g, 'Db').spelling], [6, 'FLATS']);
+  assert.equal(find(g, 'C#').spelling, 'SHARPS');
+  assert.equal(find(g, 'D').spelling, null);
   // Band already moved the song up 2 (to A): picking A means no personal shift.
-  assert.equal(keyChoices('G', 2).find((c) => c.key === 'A').transpose, 0);
-  assert.deepEqual(keyChoices('Em').slice(0, 2).map((c) => c.key), ['Cm', 'C#m']);
+  assert.equal(find(keyChoices('G', 2), 'A').transpose, 0);
+  assert.deepEqual(keyChoices('Em')[1].map((c) => c.key), ['C#m', 'Dbm']);
   assert.equal(keyChoices(null).length, 12);
+});
+
+test('spelling forces sharps or flats for the key and the chords', async () => {
+  const { viewKeys, spellKey } = await import('../../main/resources/static/js/transpose.js');
+  assert.equal(spellKey('C', 1, 'SHARPS'), 'C#');
+  assert.equal(spellKey('C', 1, 'FLATS'), 'Db');
+  assert.equal(spellKey('C', 1, null), 'Db');
+  assert.equal(spellKey('Am', 1, 'SHARPS'), 'A#m');
+  const sharp = viewKeys('C', 6, 0, 'SHARPS');
+  assert.deepEqual([sharp.soundingKey, sharp.useFlats], ['F#', false]);
+  const flat = viewKeys('C', 6, 0, 'FLATS');
+  assert.deepEqual([flat.soundingKey, flat.useFlats], ['Gb', true]);
+  // With a capo the shapes keep their usual spelling; only the sounding key name follows the choice.
+  const capo = viewKeys('C', 6, 2, 'FLATS');
+  assert.deepEqual([capo.soundingKey, capo.shapeKey], ['Gb', 'E']);
 });

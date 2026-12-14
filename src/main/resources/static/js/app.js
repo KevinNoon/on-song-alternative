@@ -160,7 +160,7 @@ function mountSongView({ song, prefs, backHref, bandTranspose = 0, itemNotes = n
   }, 500);
 
   const draw = () => {
-    const v = viewKeys(song.key, bandTranspose + prefs.transpose, prefs.capo);
+    const v = viewKeys(song.key, bandTranspose + prefs.transpose, prefs.capo, prefs.spelling ?? null);
     const total = bandTranspose + prefs.transpose;
     keyLabel.textContent = v.soundingKey ? `Key ${v.soundingKey}` : (total ? signed(total) : 'Key –');
     capoLabel.textContent = prefs.capo ? `Capo ${prefs.capo}${v.shapeKey ? ` (${v.shapeKey} shapes)` : ''}` : 'No capo';
@@ -174,21 +174,26 @@ function mountSongView({ song, prefs, backHref, bandTranspose = 0, itemNotes = n
     persist();
   };
 
-  // Tap "Key" to jump straight to any key; the choice is saved as this user's personal transpose.
+  // Tap "Key" to jump straight to any key; keys with two names (C#/Db) offer both, and the choice of name
+  // also decides whether chords are written with sharps or flats. Saved as this user's personal settings.
   const openKeyPicker = () => {
     const original = transposeKey(song.key, bandTranspose);
+    const current = viewKeys(song.key, bandTranspose + prefs.transpose, 0, prefs.spelling ?? null).soundingKey;
+    const isCurrent = (c) => c.transpose === prefs.transpose && (!current || c.key === current);
+    const pick = (patch) => { change(patch); dialog.close(); };
     const dialog = h('dialog', { class: 'key-picker', 'aria-label': 'Choose key',
       onclose: () => dialog.remove(),
       onclick: (e) => { if (e.target === dialog) dialog.close(); } },
       h('div', { class: 'key-picker-body' },
         h('h2', {}, 'Choose key'),
-        h('div', { class: 'key-grid' }, keyChoices(song.key, bandTranspose).map((c) =>
-          h('button', { type: 'button', class: `btn key-choice${c.transpose === prefs.transpose ? ' current' : ''}`,
-            'aria-pressed': String(c.transpose === prefs.transpose),
-            onclick: () => { change({ transpose: c.transpose }); dialog.close(); } },
-            c.key, c.transpose === 0 ? h('small', {}, original ? 'original' : '') : null))),
+        h('div', { class: 'key-grid' }, keyChoices(song.key, bandTranspose).map((group) =>
+          h('div', { class: `key-cell${group.length > 1 ? ' pair' : ''}` }, group.map((c) =>
+            h('button', { type: 'button', class: `btn key-choice${isCurrent(c) ? ' current' : ''}`,
+              'aria-pressed': String(isCurrent(c)),
+              onclick: () => pick({ transpose: c.transpose, spelling: c.spelling }) },
+              c.key, c.transpose === 0 && c.key === original ? h('small', {}, 'original') : null))))),
         h('div', { class: 'key-picker-actions' },
-          h('button', { type: 'button', class: 'btn', onclick: () => { change({ transpose: 0 }); dialog.close(); } },
+          h('button', { type: 'button', class: 'btn', onclick: () => pick({ transpose: 0, spelling: null }) },
             original ? `Original (${original})` : 'Original'),
           h('button', { type: 'button', class: 'btn primary', onclick: () => dialog.close() }, 'Close'))));
     document.body.append(dialog);
@@ -242,9 +247,9 @@ function mountSongView({ song, prefs, backHref, bandTranspose = 0, itemNotes = n
         h('button', { class: 'btn', 'aria-label': 'Previous song', disabled: !nav.prev, onclick: () => nav.prev?.() }, '⏮'),
         h('button', { class: 'btn', 'aria-label': 'Next song', disabled: !nav.next, onclick: () => nav.next?.() }, '⏭')),
       h('div', { class: 'group' },
-        h('button', { class: 'btn', 'aria-label': 'Transpose down', onclick: () => change({ transpose: wrap(prefs.transpose - 1) }) }, '♭'),
+        h('button', { class: 'btn', 'aria-label': 'Transpose down', onclick: () => change({ transpose: wrap(prefs.transpose - 1), spelling: null }) }, '♭'),
         h('button', { class: 'btn', 'aria-label': 'Choose key', onclick: () => openKeyPicker() }, 'Key'),
-        h('button', { class: 'btn', 'aria-label': 'Transpose up', onclick: () => change({ transpose: wrap(prefs.transpose + 1) }) }, '♯')),
+        h('button', { class: 'btn', 'aria-label': 'Transpose up', onclick: () => change({ transpose: wrap(prefs.transpose + 1), spelling: null }) }, '♯')),
       h('div', { class: 'group' },
         h('button', { class: 'btn', 'aria-label': 'Smaller text', onclick: () => { settings.fontSize = Math.max(12, settings.fontSize - 2); saveSettings(); } }, 'A−'),
         h('button', { class: 'btn', 'aria-label': 'Larger text', onclick: () => { settings.fontSize = Math.min(48, settings.fontSize + 2); saveSettings(); } }, 'A+')),

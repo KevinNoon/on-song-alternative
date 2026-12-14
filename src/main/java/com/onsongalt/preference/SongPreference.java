@@ -2,6 +2,8 @@ package com.onsongalt.preference;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -30,6 +32,10 @@ public class SongPreference {
 
     private String notes;
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 6)
+    private Spelling spelling;
+
     protected SongPreference() {
         // for JPA
     }
@@ -39,8 +45,9 @@ public class SongPreference {
         this.songId = songId;
     }
 
-    public void update(int transpose, int capo, String notes) {
+    public void update(int transpose, int capo, String notes, Spelling spelling) {
         this.transpose = transpose;
+        this.spelling = spelling;
         this.capo = capo;
         this.notes = notes == null || notes.isBlank() ? null : notes.strip();
     }
@@ -50,4 +57,5 @@ public class SongPreference {
     public int getTranspose() { return transpose; }
     public int getCapo() { return capo; }
     public String getNotes() { return notes; }
+    public Spelling getSpelling() { return spelling; }
 }

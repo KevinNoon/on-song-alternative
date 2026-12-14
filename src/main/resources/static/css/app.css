@@ -188,11 +188,14 @@ html[data-columns="2"] .sheet { column-count: 2; }
 .key-label { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
   text-decoration: underline dotted; text-underline-offset: 3px; }
 .key-picker { border: 1px solid var(--line); border-radius: 16px; padding: 0; background: var(--bg); color: var(--fg);
-  width: min(26rem, calc(100vw - 2rem)); box-shadow: 0 20px 50px rgb(0 0 0 / .3); }
+  width: min(30rem, calc(100vw - 1.5rem)); box-shadow: 0 20px 50px rgb(0 0 0 / .3); }
 .key-picker::backdrop { background: rgb(0 0 0 / .45); }
 .key-picker-body { padding: 1rem 1.1rem 1.1rem; }
 .key-picker h2 { margin: 0 0 .8rem; font-size: 1.1rem; }
 .key-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
+.key-cell { display: flex; gap: 3px; }
+.key-cell .key-choice { flex: 1; min-width: 0; padding: 0 .3rem; }
+.key-cell.pair .key-choice { font-size: 1rem; }
 .key-choice { flex-direction: column; font-size: 1.15rem; font-weight: 600; min-height: 3.2rem; line-height: 1.1; }
 .key-choice small { font-size: .65rem; font-weight: 500; color: var(--muted); }
 .key-choice.current { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }

@@ -80,6 +80,22 @@ class PreferenceIntegrationTest {
     }
 
     @Test
+    void sharpOrFlatSpellingIsSavedAndCanBeCleared() throws Exception {
+        mvc.perform(put("/api/songs/{id}/preferences", songId).with(httpBasic("singer", "singer-pass")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"transpose\": 1, \"capo\": 0, \"spelling\": \"FLATS\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.spelling").value("FLATS"));
+        mvc.perform(put("/api/songs/{id}/preferences", songId).with(httpBasic("singer", "singer-pass")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"transpose\": 0, \"capo\": 0}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/songs/{id}/preferences", songId).with(httpBasic("singer", "singer-pass")))
+                .andExpect(jsonPath("$.spelling").doesNotExist());
+        mvc.perform(put("/api/songs/{id}/preferences", songId).with(httpBasic("singer", "singer-pass")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"transpose\": 0, \"capo\": 0, \"spelling\": \"WEIRD\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void rejectsOutOfRangeValuesAndUnknownSongs() throws Exception {
         mvc.perform(put("/api/songs/{id}/preferences", songId).with(httpBasic("singer", "singer-pass")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"transpose\": 20, \"capo\": 0}"))

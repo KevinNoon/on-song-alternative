@@ -50,26 +50,50 @@ export function prefersFlats(key) {
   return FLAT_KEYS.has(m[1] + (m[2] ? 'm' : ''));
 }
 
-/**
- * What to show for a song given personal settings.
- * Sounding key is transposed by `transpose`; chord shapes are additionally shifted down by the capo.
- */
-export function viewKeys(writtenKey, transpose, capo) {
-  const soundingKey = transposeKey(writtenKey, transpose);
-  const shapeShift = transpose - capo;
-  const shapeKey = transposeKey(writtenKey, shapeShift);
-  return { soundingKey, shapeKey, shapeShift, useFlats: prefersFlats(shapeKey) };
+/** Like transposeKey, but `spelling` ('SHARPS' / 'FLATS') forces how a two-name key is written. */
+export function spellKey(key, semitones, spelling) {
+  if (!spelling) return transposeKey(key, semitones);
+  const m = key ? KEY.exec(key.trim()) : null;
+  if (!m || INDEX[m[1]] === undefined) return key || null;
+  return (spelling === 'FLATS' ? FLATS : SHARPS)[mod12(INDEX[m[1]] + semitones)] + (m[2] ? 'm' : '');
 }
 
 /**
- * The 12 keys a player can pick for a song, in pitch order from C.
- * `transpose` is the personal shift (−5…+6) that makes the song sound in `key` given the band's shift.
+ * What to show for a song given personal settings.
+ * Sounding key is transposed by `transpose`; chord shapes are additionally shifted down by the capo.
+ * `spelling` ('SHARPS' / 'FLATS', or null for automatic) chooses between names such as C# and Db.
+ */
+export function viewKeys(writtenKey, transpose, capo, spelling = null) {
+  const soundingKey = spellKey(writtenKey, transpose, spelling);
+  const shapeShift = transpose - capo;
+  const shapeKey = capo ? transposeKey(writtenKey, shapeShift) : soundingKey;
+  const useFlats = !capo && spelling ? spelling === 'FLATS' : prefersFlats(shapeKey);
+  return { soundingKey, shapeKey, shapeShift, useFlats };
+}
+
+const BLACK_KEYS = new Set([1, 3, 6, 8, 10]);
+
+/**
+ * The keys a player can pick for a song: 12 groups in pitch order from C. Groups for black keys hold both
+ * names (C# and Db). Each choice has the personal `transpose` (−5…+6) that makes the song sound in that key
+ * given the band's shift, and the `spelling` to save (null where the key has one name).
  * Without a written key the choices are plain semitone shifts.
  */
 export function keyChoices(writtenKey, bandTranspose = 0) {
   const shifts = Array.from({ length: 12 }, (_, i) => i - 5);
-  const sounding = (t) => transposeKey(writtenKey, bandTranspose + t);
-  if (!sounding(0)) return shifts.map((t) => ({ key: t > 0 ? `+${t}` : `${t}`, transpose: t }));
-  const pitch = (key) => INDEX[KEY.exec(key)[1]];
-  return shifts.map((t) => ({ key: sounding(t), transpose: t })).sort((a, b) => pitch(a.key) - pitch(b.key));
+  const m = writtenKey ? KEY.exec(writtenKey.trim()) : null;
+  if (!m || INDEX[m[1]] === undefined) {
+    return shifts.map((t) => [{ key: t > 0 ? `+${t}` : `${t}`, transpose: t, spelling: null }]);
+  }
+  const root = INDEX[m[1]];
+  const minor = m[2] ? 'm' : '';
+  return shifts
+    .map((t) => {
+      const pitch = mod12(root + bandTranspose + t);
+      return BLACK_KEYS.has(pitch)
+        ? [{ key: SHARPS[pitch] + minor, transpose: t, spelling: 'SHARPS', pitch },
+          { key: FLATS[pitch] + minor, transpose: t, spelling: 'FLATS', pitch }]
+        : [{ key: SHARPS[pitch] + minor, transpose: t, spelling: null, pitch }];
+    })
+    .sort((a, b) => a[0].pitch - b[0].pitch);
 }
