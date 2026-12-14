@@ -1,6 +1,6 @@
 // Service worker: lets the app open with no network once it has been loaded.
 // Needs HTTPS (or localhost); on plain http the app still keeps setlists in localStorage.
-const VERSION = 'v4.8'; // bump whenever shell files change so devices pick up the new version
+const VERSION = 'v4.9'; // bump whenever shell files change so devices pick up the new version
 const SHELL_CACHE = `chordbook-shell-${VERSION}`;
 const API_CACHE = 'chordbook-api'; // per-user data; cleared on sign-out
 const SHELL = [

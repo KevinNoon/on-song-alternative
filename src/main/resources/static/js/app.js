@@ -32,6 +32,51 @@ function applySettings() {
   document.documentElement.classList.toggle('hide-chords', !settings.chords);
   document.documentElement.dataset.columns = settings.columns;
   $('meta[name=theme-color]').content = settings.dark ? '#131a2b' : '#ffffff';
+  applyColours();
+}
+
+// ---------- custom colours (per device, separately for light and dark mode) ----------
+const COLOUR_FIELDS = [
+  { key: 'chord', label: 'Chords', prop: '--chord', fallback: '--chord' },
+  { key: 'lyric', label: 'Lyrics', prop: '--lyric', fallback: '--fg' },
+  { key: 'section', label: 'Section headings', prop: '--section', fallback: '--accent' },
+  { key: 'background', label: 'Song background', prop: '--sheet-bg', fallback: '--surface' },
+  { key: 'accent', label: 'Buttons and highlights', prop: '--accent', fallback: '--accent' },
+];
+const CHORD_SWATCHES = {
+  light: ['#4338ca', '#1d4ed8', '#dc2626', '#15803d', '#c2410c', '#7e22ce', '#0f172a'],
+  dark: ['#a5b4fc', '#7cb3ff', '#f87171', '#4ade80', '#fb923c', '#d8b4fe', '#f8fafc'],
+};
+const colourMode = () => (settings.dark ? 'dark' : 'light');
+
+function applyColours() {
+  const root = document.documentElement.style;
+  const custom = settings.colours?.[colourMode()] ?? {};
+  for (const f of COLOUR_FIELDS) {
+    if (custom[f.key]) root.setProperty(f.prop, custom[f.key]);
+    else root.removeProperty(f.prop);
+  }
+  if (custom.accent) root.setProperty('--accent-soft', `color-mix(in srgb, ${custom.accent} 14%, var(--surface))`);
+  else root.removeProperty('--accent-soft');
+}
+
+/** The colour currently in effect for a field, as #rrggbb for the colour input. */
+function currentColour(field) {
+  const custom = settings.colours?.[colourMode()]?.[field.key];
+  if (custom) return custom;
+  const probe = h('span', { style: `color: var(${field.fallback})` });
+  document.body.append(probe);
+  const [r, g, b] = getComputedStyle(probe).color.match(/\d+/g).map(Number);
+  probe.remove();
+  return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function setColour(key, value) {
+  const mode = colourMode();
+  settings.colours = { ...settings.colours, [mode]: { ...settings.colours?.[mode] } };
+  if (value) settings.colours[mode][key] = value;
+  else delete settings.colours[mode][key];
+  saveSettings();
 }
 
 const isLeader = () => me?.role === 'LEADER';
@@ -217,6 +262,7 @@ function mountSongView({ song, prefs, backHref, bandTranspose = 0, itemNotes = n
     h('label', { class: 'check' },
       h('input', { type: 'checkbox', checked: settings.chords,
         onchange: (e) => { settings.chords = e.target.checked; saveSettings(); } }), ' Show chords'),
+    h('a', { class: 'btn', href: '#/colours' }, 'Colours…'),
     h('label', { class: 'notes-label' }, 'My notes', notesBox));
   notesBox.addEventListener('input', debounce(() => change({ notes: notesBox.value }), 400));
 
@@ -586,7 +632,48 @@ function accountScreen() {
       h('h1', {}, 'Account')),
     h('main', { class: 'users' },
       h('p', {}, `Signed in as ${me.displayName} (@${me.username}), ${me.role === 'LEADER' ? 'leader' : 'member'}.`),
+      h('a', { class: 'btn', href: '#/colours' }, 'Colours…'),
       form));
+}
+
+function coloursScreen() {
+  keepAwake(false);
+  const preview = h('div', { class: 'song colour-preview' },
+    renderSheet({ sections: [
+      { type: 'VERSE', label: 'Verse 1', lines: [
+        { kind: 'LYRICS', segments: [{ chord: null, text: 'A' }, { chord: 'G', text: 'mazing ' }, { chord: 'G7', text: 'grace how ' }, { chord: 'C', text: 'sweet the ' }, { chord: 'G', text: 'sound' }] }] },
+      { type: 'CHORUS', label: 'Chorus', lines: [
+        { kind: 'LYRICS', segments: [{ chord: 'C', text: 'My chains are ' }, { chord: 'G', text: 'gone' }] }] },
+    ] }, { shift: 0 }));
+  const body = h('div', { class: 'colour-fields' });
+  const draw = () => {
+    const modeLabel = settings.dark ? 'dark' : 'light';
+    body.replaceChildren(
+      h('div', { class: 'colour-mode' },
+        h('p', { class: 'hint' }, `Changing colours for ${modeLabel} mode on this device.`),
+        h('button', { class: 'btn', type: 'button', onclick: () => { settings.dark = !settings.dark; saveSettings(); draw(); } },
+          settings.dark ? 'Switch to light mode' : 'Switch to dark mode')),
+      ...COLOUR_FIELDS.map((f) => h('div', { class: 'colour-row' },
+        h('label', {}, f.label,
+          h('input', { type: 'color', value: currentColour(f), 'aria-label': f.label,
+            oninput: (e) => setColour(f.key, e.target.value), onchange: () => draw() })),
+        f.key === 'chord' && h('div', { class: 'swatches', role: 'group', 'aria-label': 'Quick chord colours' },
+          CHORD_SWATCHES[colourMode()].map((c) => h('button', { type: 'button', class: 'swatch', style: `background:${c}`,
+            'aria-label': `Chord colour ${c}`, onclick: () => { setColour('chord', c); draw(); } }))),
+        settings.colours?.[colourMode()]?.[f.key]
+          ? h('button', { class: 'btn ghost', type: 'button', onclick: () => { setColour(f.key, null); draw(); } }, 'Default')
+          : null)),
+      h('button', { class: 'btn danger', type: 'button',
+        onclick: () => { settings.colours = { ...settings.colours, [colourMode()]: {} }; saveSettings(); draw(); } },
+        `Reset all ${modeLabel} colours`));
+  };
+  draw();
+  app.replaceChildren(
+    h('header', { class: 'topbar' },
+      h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Back',
+        onclick: () => (history.length > 1 ? history.back() : (location.hash = '#/account')) }, '‹'),
+      h('h1', {}, 'Colours')),
+    h('main', { class: 'users colours' }, preview, body));
 }
 
 // ---------- setlists ----------
@@ -776,6 +863,7 @@ async function route() {
     case 'import': return importScreen();
     case 'users': return usersScreen();
     case 'account': return accountScreen();
+    case 'colours': return coloursScreen();
     default: return libraryScreen();
   }
 }
