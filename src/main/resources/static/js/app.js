@@ -333,7 +333,9 @@ async function editScreen(id) {
 function importScreen() {
   keepAwake(false);
   if (!isLeader()) { location.hash = '#/'; return; }
-  const input = h('input', { type: 'file', multiple: true, accept: '.pdf,.chordpro,.cho,.crd,.chopro,.pro,.txt,.onsong' });
+  // No `accept` filter: iPadOS greys out extensions it has no file type for (.cho, .chordpro, .pro),
+  // so any file can be picked and the server reports unsupported ones per file.
+  const input = h('input', { type: 'file', multiple: true });
   const results = h('ul', { class: 'import-results', 'aria-live': 'polite' });
   const previewHost = h('div', { class: 'pdf-preview' });
   const button = h('button', { class: 'btn primary', disabled: true }, 'Import');
