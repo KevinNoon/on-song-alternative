@@ -157,7 +157,8 @@ input[type=search], input:not([type]), input[type=password], input[type=date], s
 .edit-items .empty { color: var(--muted); border-style: dashed; text-align: center; }
 .item-controls { display: grid; grid-template-columns: minmax(7rem, 9rem) 1fr auto auto auto; gap: .4rem; }
 @media (max-width: 560px) { .item-controls { grid-template-columns: 1fr auto auto auto; } .item-controls input { grid-column: 1 / -1; grid-row: 2; } }
-.add-results { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; }
+.add-results { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; max-height: 60vh; overflow-y: auto; }
+.add-results .empty { color: var(--muted); padding: .5rem; }
 .add-results .btn.add { width: 100%; justify-content: flex-start; font-weight: 500; }
 
 /* ---------- invites ---------- */

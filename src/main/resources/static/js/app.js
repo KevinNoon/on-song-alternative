@@ -661,25 +661,34 @@ async function setlistEditScreen(id) {
           oninput: (e) => { item.notes = e.target.value; } }),
         h('button', { class: 'btn', type: 'button', 'aria-label': 'Move up', disabled: i === 0, onclick: () => move(i, -1) }, '↑'),
         h('button', { class: 'btn', type: 'button', 'aria-label': 'Move down', disabled: i === items.length - 1, onclick: () => move(i, 1) }, '↓'),
-        h('button', { class: 'btn danger', type: 'button', 'aria-label': 'Remove', onclick: () => { items.splice(i, 1); drawRows(); } }, '✕')))));
+        h('button', { class: 'btn danger', type: 'button', 'aria-label': 'Remove', onclick: () => { items.splice(i, 1); drawRows(); drawResults(); } }, '✕')))));
     if (!items.length) rows.append(h('li', { class: 'empty' }, 'No songs yet. Search below to add some.'));
   };
 
-  const search = h('input', { type: 'search', placeholder: 'Add a song: search title, artist or CCLI #', autocomplete: 'off' });
+  const search = h('input', { type: 'search', placeholder: 'Filter songs: title, artist or CCLI #', autocomplete: 'off' });
   const results = h('ul', { class: 'add-results' });
-  search.addEventListener('input', debounce(async () => {
-    const q = search.value.trim();
-    if (!q) { results.replaceChildren(); return; }
+  let library = [];
+  const drawResults = () => {
+    const inSet = new Set(items.map((i) => i.song.id));
+    results.replaceChildren(...(library.length ? library.map((s) => h('li', {},
+      h('button', { class: 'btn add', type: 'button', onclick: () => {
+        items.push({ song: s, transpose: 0, notes: '' });
+        drawRows();
+        drawResults();
+        toast(`Added ${s.title}`);
+      } }, '+ ', s.title,
+        h('span', { class: 'meta' }, [s.key, inSet.has(s.id) && 'in set'].filter(Boolean).map((t) => ` · ${t}`).join('')))))
+      : [h('li', { class: 'empty' }, search.value.trim() ? 'No songs match.' : 'The library is empty.')]));
+  };
+  // Empty search shows the whole library (A–Z); typing filters it.
+  const loadLibrary = async () => {
     try {
-      const page = await api.searchSongs(q);
-      results.replaceChildren(...page.items.slice(0, 15).map((s) => h('li', {},
-        h('button', { class: 'btn add', type: 'button', onclick: () => {
-          items.push({ song: s, transpose: 0, notes: '' });
-          drawRows();
-          toast(`Added ${s.title}`);
-        } }, '+ ', s.title, s.key ? h('span', { class: 'meta' }, ` · ${s.key}`) : null))));
+      library = (await api.searchSongs(search.value.trim())).items;
+      drawResults();
     } catch (e) { toast(errorText(e), true); }
-  }, 200));
+  };
+  search.addEventListener('input', debounce(loadLibrary, 200));
+  loadLibrary();
 
   const save = async () => {
     if (!name.value.trim()) { toast('Give the setlist a name', true); name.focus(); return; }
@@ -713,6 +722,7 @@ async function setlistEditScreen(id) {
       h('label', {}, 'Notes', notes),
       h('h2', {}, 'Running order'),
       rows,
+      h('h2', {}, 'Add songs'),
       search,
       results));
   drawRows();
