@@ -79,10 +79,11 @@ input[type=search], input:not([type]), input[type=password], input[type=date], s
 .tab { font: .8em/1.2 ui-monospace, Menlo, monospace; margin: 0; overflow-x: auto; }
 .hide-chords .chord, .hide-chords .line.chords-only { display: none; }
 .credits { margin-top: 2rem; font-size: .75rem; color: var(--muted); }
-/* Two columns on wide screens (landscape iPad / Android tablet) */
-@media (min-width: 1000px) and (orientation: landscape) {
-  .sheet { column-count: 2; column-gap: 3rem; }
-}
+/* Two columns: "auto" uses them on tablets in either orientation (iPad portrait is 744px+); the setting can force 1 or 2. */
+.sheet { column-gap: 2.5rem; column-rule: 1px solid var(--line); }
+.sheet .section { break-inside: avoid; }
+html[data-columns="2"] .sheet { column-count: 2; }
+@media (min-width: 740px) { html[data-columns="auto"] .sheet { column-count: 2; } }
 
 /* ---------- toolbar & panel ---------- */
 .toolbar {

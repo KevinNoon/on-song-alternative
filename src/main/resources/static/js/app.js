@@ -15,7 +15,7 @@ let scroller = null;
 
 // ---------- global display settings (per device) ----------
 function loadSettings() {
-  const defaults = { fontSize: 20, dark: matchMedia('(prefers-color-scheme: dark)').matches, chords: true };
+  const defaults = { fontSize: 20, dark: matchMedia('(prefers-color-scheme: dark)').matches, chords: true, columns: 'auto' };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem('chordbook.settings')) };
   } catch {
@@ -30,6 +30,7 @@ function applySettings() {
   document.documentElement.classList.toggle('dark', settings.dark);
   document.documentElement.style.setProperty('--sheet-font', `${settings.fontSize}px`);
   document.documentElement.classList.toggle('hide-chords', !settings.chords);
+  document.documentElement.dataset.columns = settings.columns;
   $('meta[name=theme-color]').content = settings.dark ? '#111418' : '#ffffff';
 }
 
@@ -203,6 +204,9 @@ function mountSongView({ song, prefs, backHref, bandTranspose = 0, itemNotes = n
           localStorage.setItem(scrollKey, scrollSpeed);
           if (scroller) startScroll(scrollSpeed);
         } })),
+    h('label', {}, 'Columns ',
+      h('select', { 'aria-label': 'Columns', onchange: (e) => { settings.columns = e.target.value; saveSettings(); } },
+        [['auto', 'Auto (2 on tablets)'], ['1', 'One'], ['2', 'Two']].map(([v, t]) => h('option', { value: v, selected: v === settings.columns }, t)))),
     h('label', { class: 'check' },
       h('input', { type: 'checkbox', checked: settings.chords,
         onchange: (e) => { settings.chords = e.target.checked; saveSettings(); } }), ' Show chords'),
