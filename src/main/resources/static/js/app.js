@@ -31,7 +31,7 @@ function applySettings() {
   document.documentElement.style.setProperty('--sheet-font', `${settings.fontSize}px`);
   document.documentElement.classList.toggle('hide-chords', !settings.chords);
   document.documentElement.dataset.columns = settings.columns;
-  $('meta[name=theme-color]').content = settings.dark ? '#111418' : '#ffffff';
+  $('meta[name=theme-color]').content = settings.dark ? '#131a2b' : '#ffffff';
 }
 
 const isLeader = () => me?.role === 'LEADER';
@@ -92,7 +92,8 @@ async function libraryScreen(query = sessionStorage.getItem('chordbook.q') || ''
       list.replaceChildren(...(page.items.length ? page.items.map((s) =>
         h('li', {}, h('a', { href: `#/song/${s.id}` },
           h('span', { class: 'title' }, s.title),
-          h('span', { class: 'meta' }, [s.artist, s.key && `Key ${s.key}`].filter(Boolean).join(' · ')))))
+          h('span', { class: 'meta' }, s.artist || '\u00a0'),
+          s.key && h('span', { class: 'pill', title: `Key ${s.key}` }, s.key))))
         : [h('li', { class: 'empty' }, q ? 'No songs match.' : 'No songs yet.')]));
     } catch (e) {
       toast(errorText(e), true);
@@ -102,16 +103,17 @@ async function libraryScreen(query = sessionStorage.getItem('chordbook.q') || ''
 
   app.replaceChildren(
     h('header', { class: 'topbar' },
+      h('img', { class: 'brand-mark', src: '/icons/icon.svg', alt: '' }),
       h('h1', {}, 'Songs'),
       h('div', { class: 'actions' },
         h('a', { class: 'btn primary', href: '#/setlists' }, 'Setlists'),
-        isLeader() && h('a', { class: 'btn', href: '#/users' }, 'Users'),
-        isLeader() && h('a', { class: 'btn', href: '#/import' }, 'Import'),
         isLeader() && h('a', { class: 'btn', href: '#/new' }, 'New song'),
-        h('button', { class: 'btn', 'aria-label': 'Toggle dark mode',
+        isLeader() && h('a', { class: 'btn ghost', href: '#/import' }, 'Import'),
+        isLeader() && h('a', { class: 'btn ghost', href: '#/users' }, 'Users'),
+        h('button', { class: 'btn ghost', 'aria-label': 'Toggle dark mode',
           onclick: () => { settings.dark = !settings.dark; saveSettings(); } }, 'Dark'),
-        h('a', { class: 'btn', href: '#/account' }, 'Account'),
-        h('button', { class: 'btn', onclick: () => Promise.allSettled([api.logout(), clearOfflineData()]).finally(() => { location.href = '/login.html?logout'; }) },
+        h('a', { class: 'btn ghost', href: '#/account' }, 'Account'),
+        h('button', { class: 'btn ghost', onclick: () => Promise.allSettled([api.logout(), clearOfflineData()]).finally(() => { location.href = '/login.html?logout'; }) },
           'Sign out'))),
     h('main', { class: 'library' }, search, list));
   await load(query);
