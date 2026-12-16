@@ -36,6 +36,22 @@ public class SongPreference {
     @Column(length = 6)
     private Spelling spelling;
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 8)
+    private ChordOptions.Instrument instrument;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "chord_position", length = 8)
+    private ChordOptions.Position chordPosition;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "chord_style", length = 8)
+    private ChordOptions.Style chordStyle;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "split_chord", length = 12)
+    private ChordOptions.Split splitChord;
+
     protected SongPreference() {
         // for JPA
     }
@@ -45,11 +61,17 @@ public class SongPreference {
         this.songId = songId;
     }
 
-    public void update(int transpose, int capo, String notes, Spelling spelling) {
-        this.transpose = transpose;
-        this.spelling = spelling;
-        this.capo = capo;
+    public void update(Preferences preferences) {
+        this.transpose = preferences.transpose();
+        this.capo = preferences.capo();
+        this.spelling = preferences.spelling();
+        String notes = preferences.notes();
         this.notes = notes == null || notes.isBlank() ? null : notes.strip();
+        ChordOptions chords = preferences.chords();
+        this.instrument = chords.instrument();
+        this.chordPosition = chords.position();
+        this.chordStyle = chords.style();
+        this.splitChord = chords.split();
     }
 
     public long getUserId() { return userId; }
@@ -58,4 +80,5 @@ public class SongPreference {
     public int getCapo() { return capo; }
     public String getNotes() { return notes; }
     public Spelling getSpelling() { return spelling; }
+    public ChordOptions getChords() { return new ChordOptions(instrument, chordPosition, chordStyle, splitChord); }
 }

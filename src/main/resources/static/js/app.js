@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { renderSheet } from './render.js';
 import { keyChoices, transposeKey, viewKeys } from './transpose.js';
+import { effectiveChordOptions, INSTRUMENT_SHIFT } from './chords.js';
 import { debounce, errorText, formatDate, h, toast } from './ui.js';
 import {
   clearOfflineData, currentUser, flushPendingPreferences, loadSetlistBundle, savePreferences, savedSetlist,
@@ -44,8 +45,8 @@ const COLOUR_FIELDS = [
   { key: 'accent', label: 'Buttons and highlights', prop: '--accent', fallback: '--accent' },
 ];
 const CHORD_SWATCHES = {
-  light: ['#4338ca', '#1d4ed8', '#dc2626', '#15803d', '#c2410c', '#7e22ce', '#0f172a'],
-  dark: ['#a5b4fc', '#7cb3ff', '#f87171', '#4ade80', '#fb923c', '#d8b4fe', '#f8fafc'],
+  light: ['#e08a00', '#4338ca', '#1d4ed8', '#dc2626', '#15803d', '#c2410c', '#7e22ce', '#0f172a'],
+  dark: ['#fbbf24', '#a5b4fc', '#7cb3ff', '#f87171', '#4ade80', '#fb923c', '#d8b4fe', '#f8fafc'],
 };
 const colourMode = () => (settings.dark ? 'dark' : 'light');
 
@@ -174,26 +175,61 @@ async function songScreen(id) {
     location.hash = '#/';
     return;
   }
-  mountSongView({ song, prefs, backHref: '#/' });
+  mountSongView({ song, prefs });
 }
 
+// ---------- icons (constant SVG markup, never user data) ----------
+const ICONS = {
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  pen: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>',
+  sliders: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  play: '<path d="M8 5v14l11-7z" fill="currentColor"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  prev: '<path d="M15 5l-7 7 7 7"/>',
+  next: '<path d="M9 5l7 7-7 7"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+};
+function icon(name) {
+  const span = h('span', { class: 'icon', 'aria-hidden': 'true' });
+  span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  return span;
+}
+
+/** A row of mutually exclusive buttons. `options` is [[value, label], ...]. */
+function segmented(label, options, value, onPick) {
+  return h('div', { class: 'opt-row' },
+    h('div', { class: 'opt-label' }, label),
+    h('div', { class: 'segmented', role: 'group', 'aria-label': label }, options.map(([v, text]) =>
+      h('button', { type: 'button', class: v === value ? 'on' : '', 'aria-pressed': String(v === value), onclick: () => onPick(v) }, text))));
+}
+
+const INSTRUMENTS = [['OFF', 'Off'], ['B_FLAT', 'B♭'], ['E_FLAT', 'E♭'], ['F', 'F'], ['G', 'G']];
+const POSITIONS = [['ABOVE', 'Above'], ['INLINE', 'Inline']];
+const STYLES = [['ALPHA', 'Alpha'], ['NUMERIC', 'Numeric'], ['ROMAN', 'Roman'], ['SOLFEGE', 'Solfège']];
+const SPLITS = [['BOTH', 'Both'], ['BASS_ONLY', 'Bass only'], ['CHORD_ONLY', 'Chord only']];
+
 /**
- * Renders a song with its controls. Used for a single song and for each song of a setlist in performance mode.
- * `bandTranspose` is the setlist's key change for everyone; personal transpose and capo apply on top.
- * `nav` (performance mode) supplies position text and previous/next handlers.
+ * Renders a song: a minimal top bar (menu, title and key, settings), the chart, and a side drawer with the
+ * setlist (or the library). Used for a single song and for each song of a setlist in performance mode.
+ * `bandTranspose` is the setlist's key change for everyone; personal transpose, capo and chord options apply on top.
+ * `nav` (performance mode) supplies the setlist, position and previous/next handlers.
  */
-function mountSongView({ song, prefs, backHref, bandTranspose = 0, itemNotes = null, nav = null, onPrefs = null }) {
+function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav = null, onPrefs = null }) {
   keepAwake(true);
   const id = song.id;
   const scrollKey = `chordbook.scroll.${id}`;
   let scrollSpeed = Number(localStorage.getItem(scrollKey)) || 5;
+  let panelTab = 'chords';
 
-  const keyLabel = h('button', { class: 'key-label', type: 'button', 'aria-label': 'Choose key', onclick: () => openKeyPicker() });
-  const capoLabel = h('span', { class: 'capo-label' });
   const sheetHost = h('div', { class: 'sheet-host' });
-  const notesBox = h('textarea', { class: 'notes-input', rows: 3, placeholder: 'Your private notes for this song' });
-  notesBox.value = prefs.notes ?? '';
   const notesView = h('div', { class: 'notes-view' });
+  const titleButton = h('button', { class: 'title-button', type: 'button', 'aria-haspopup': 'dialog',
+    onclick: () => togglePanel('chords') });
+  const panelBody = h('div', { class: 'panel-body' });
+  const panel = h('div', { class: 'song-panel', role: 'dialog', 'aria-label': 'Song settings', hidden: true },
+    panelBody);
 
   const persist = debounce(async () => {
     try {
@@ -204,71 +240,148 @@ function mountSongView({ song, prefs, backHref, bandTranspose = 0, itemNotes = n
     }
   }, 500);
 
-  const draw = () => {
-    const v = viewKeys(song.key, bandTranspose + prefs.transpose, prefs.capo, prefs.spelling ?? null);
+  const chordOptions = () => effectiveChordOptions(prefs.chords, settings.chordSystem);
+  const view = () => {
+    const opts = chordOptions();
+    return { opts, ...viewKeys(song.key, bandTranspose + prefs.transpose, prefs.capo, prefs.spelling ?? null, INSTRUMENT_SHIFT[opts.instrument]) };
+  };
+
+  const titleBlock = (v) => {
     const total = bandTranspose + prefs.transpose;
-    keyLabel.textContent = v.soundingKey ? `Key ${v.soundingKey}` : (total ? signed(total) : 'Key –');
-    capoLabel.textContent = prefs.capo ? `Capo ${prefs.capo}${v.shapeKey ? ` (${v.shapeKey} shapes)` : ''}` : 'No capo';
-    sheetHost.replaceChildren(renderSheet(song.sheet, { shift: v.shapeShift, useFlats: v.useFlats }));
+    const keyText = v.soundingKey ?? (total ? signed(total) : null);
+    const facts = [
+      keyText && `Key - ${keyText}`,
+      prefs.capo ? `Capo ${prefs.capo}${v.shapeKey ? ` (${v.shapeKey} shapes)` : ''}` : null,
+      v.opts.instrument !== 'OFF' && v.shapeKey ? `${INSTRUMENTS.find(([k]) => k === v.opts.instrument)[1]} instrument: ${v.shapeKey}` : null,
+      song.time && `Time - ${song.time}`,
+      song.tempo && `${song.tempo} BPM`,
+    ].filter(Boolean);
+    return h('header', { class: 'title-block' },
+      h('h2', {}, song.title),
+      song.artist ? h('div', { class: 'artist' }, song.artist) : null,
+      facts.length ? h('div', { class: 'facts' }, facts.join(' | ')) : null);
+  };
+
+  const draw = () => {
+    const v = view();
+    titleButton.replaceChildren(h('span', { class: 'title-text' }, song.title),
+      v.soundingKey ? h('span', { class: 'title-key' }, ` [${v.soundingKey}]`) : null, h('span', { class: 'caret' }, ' ▾'));
+    sheetHost.replaceChildren(renderSheet(song.sheet, {
+      header: titleBlock(v), position: v.opts.position,
+      shift: v.shapeShift, useFlats: v.useFlats, style: v.opts.style, split: v.opts.split, key: v.shapeKey,
+    }));
     notesView.textContent = [itemNotes, prefs.notes].filter(Boolean).join('\n');
     notesView.hidden = !itemNotes && !prefs.notes;
+    if (!panel.hidden) drawPanel();
   };
   const change = (patch) => {
     prefs = { ...prefs, ...patch };
     draw();
     persist();
   };
+  const scope = () => settings.chordScope ?? 'SONG';
+  const setChordOption = (k, value) => {
+    if (scope() === 'SYSTEM') {
+      settings.chordSystem = { ...settings.chordSystem, [k]: value };
+      saveSettings();
+      draw();
+    } else {
+      change({ chords: { ...prefs.chords, [k]: value } });
+    }
+  };
 
-  // Tap "Key" to jump straight to any key; keys with two names (C#/Db) offer both, and the choice of name
-  // also decides whether chords are written with sharps or flats. Saved as this user's personal settings.
-  const openKeyPicker = () => {
+  // ----- settings panel: Chords and Display tabs -----
+  const chordsTab = () => {
+    const v = view();
     const original = transposeKey(song.key, bandTranspose);
     const current = viewKeys(song.key, bandTranspose + prefs.transpose, 0, prefs.spelling ?? null).soundingKey;
     const isCurrent = (c) => c.transpose === prefs.transpose && (!current || c.key === current);
-    const pick = (patch) => { change(patch); dialog.close(); };
-    const dialog = h('dialog', { class: 'key-picker', 'aria-label': 'Choose key',
-      onclose: () => dialog.remove(),
-      onclick: (e) => { if (e.target === dialog) dialog.close(); } },
-      h('div', { class: 'key-picker-body' },
-        h('h2', {}, 'Choose key'),
-        h('div', { class: 'key-grid' }, keyChoices(song.key, bandTranspose).map((group) =>
+    const shown = scope() === 'SYSTEM' ? effectiveChordOptions(null, settings.chordSystem) : v.opts;
+    const songHasOwn = Object.values(prefs.chords ?? {}).some((x) => x != null);
+    return [
+      h('div', { class: 'opt-row' },
+        h('div', { class: 'opt-label' }, 'Key', original ? h('span', { class: 'muted' }, ` · original ${original}`) : null),
+        h('div', { class: 'key-grid compact' }, keyChoices(song.key, bandTranspose).map((group) =>
           h('div', { class: `key-cell${group.length > 1 ? ' pair' : ''}` }, group.map((c) =>
-            h('button', { type: 'button', class: `btn key-choice${isCurrent(c) ? ' current' : ''}`,
-              'aria-pressed': String(isCurrent(c)),
-              onclick: () => pick({ transpose: c.transpose, spelling: c.spelling }) },
-              c.key, c.transpose === 0 && c.key === original ? h('small', {}, 'original') : null))))),
-        h('div', { class: 'key-picker-actions' },
-          h('button', { type: 'button', class: 'btn', onclick: () => pick({ transpose: 0, spelling: null }) },
-            original ? `Original (${original})` : 'Original'),
-          h('button', { type: 'button', class: 'btn primary', onclick: () => dialog.close() }, 'Close'))));
-    document.body.append(dialog);
-    dialog.showModal();
+            h('button', { type: 'button', class: `key-choice${isCurrent(c) ? ' current' : ''}`, 'aria-pressed': String(isCurrent(c)),
+              onclick: () => change({ transpose: c.transpose, spelling: c.spelling }) }, c.key)))))),
+      h('div', { class: 'opt-row' },
+        h('div', { class: 'opt-label' }, 'Capo'),
+        h('div', { class: 'stepper' },
+          h('button', { type: 'button', 'aria-label': 'Capo down', disabled: prefs.capo <= 0, onclick: () => change({ capo: prefs.capo - 1 }) }, '−'),
+          h('output', {}, prefs.capo ? `Fret ${prefs.capo}` : 'None'),
+          h('button', { type: 'button', 'aria-label': 'Capo up', disabled: prefs.capo >= 11, onclick: () => change({ capo: prefs.capo + 1 }) }, '+'))),
+      segmented('Transposing instrument', INSTRUMENTS, shown.instrument, (x) => setChordOption('instrument', x)),
+      segmented('Position', POSITIONS, shown.position, (x) => setChordOption('position', x)),
+      segmented('Style', STYLES, shown.style, (x) => setChordOption('style', x)),
+      segmented('Split chord', SPLITS, shown.split, (x) => setChordOption('split', x)),
+      h('div', { class: 'scope-row' },
+        h('div', { class: 'segmented small', role: 'group', 'aria-label': 'Apply chord options to' },
+          [['SONG', 'This song'], ['SYSTEM', 'All songs']].map(([k, t]) =>
+            h('button', { type: 'button', class: scope() === k ? 'on' : '', 'aria-pressed': String(scope() === k),
+              onclick: () => { settings.chordScope = k; saveSettings(); drawPanel(); } }, t))),
+        scope() === 'SONG' && songHasOwn
+          ? h('button', { type: 'button', class: 'link', onclick: () => change({ chords: null }) }, 'Use my all-songs settings')
+          : null),
+      h('p', { class: 'hint small' }, scope() === 'SONG'
+        ? 'Instrument, position, style and split apply to this song only. Key and capo are always per song.'
+        : 'Instrument, position, style and split apply to every song that has no setting of its own, on this device.'),
+    ];
   };
 
-  const settingsPanel = h('div', { class: 'panel', hidden: true },
-    h('label', {}, 'Capo ',
-      h('select', { 'aria-label': 'Capo', onchange: (e) => change({ capo: Number(e.target.value) }) },
-        Array.from({ length: 12 }, (_, i) => h('option', { value: i, selected: i === prefs.capo }, i ? `Fret ${i}` : 'None')))),
-    h('label', {}, 'Scroll speed ',
-      h('input', { type: 'range', min: 1, max: 20, value: scrollSpeed, 'aria-label': 'Scroll speed',
+  const notesBox = h('textarea', { class: 'notes-input', rows: 3, placeholder: 'Your private notes for this song' });
+  notesBox.value = prefs.notes ?? '';
+  notesBox.addEventListener('input', debounce(() => change({ notes: notesBox.value }), 400));
+  const displayTab = () => [
+    h('div', { class: 'opt-row' },
+      h('div', { class: 'opt-label' }, 'Text size'),
+      h('div', { class: 'stepper' },
+        h('button', { type: 'button', 'aria-label': 'Smaller text', onclick: () => { settings.fontSize = Math.max(12, settings.fontSize - 2); saveSettings(); drawPanel(); } }, 'A−'),
+        h('output', {}, `${settings.fontSize}`),
+        h('button', { type: 'button', 'aria-label': 'Larger text', onclick: () => { settings.fontSize = Math.min(48, settings.fontSize + 2); saveSettings(); drawPanel(); } }, 'A+'))),
+    segmented('Columns', [['auto', 'Auto'], ['1', 'One'], ['2', 'Two']], settings.columns, (x) => { settings.columns = x; saveSettings(); drawPanel(); }),
+    segmented('Chords', [[true, 'Show'], [false, 'Hide']], settings.chords, (x) => { settings.chords = x; saveSettings(); drawPanel(); }),
+    segmented('Theme', [[false, 'Light'], [true, 'Dark']], settings.dark, (x) => { settings.dark = x; saveSettings(); drawPanel(); }),
+    h('div', { class: 'opt-row' },
+      h('label', { class: 'opt-label', for: 'scroll-speed' }, 'Auto-scroll speed'),
+      h('input', { id: 'scroll-speed', type: 'range', min: 1, max: 20, value: scrollSpeed,
         oninput: (e) => {
           scrollSpeed = Number(e.target.value);
           localStorage.setItem(scrollKey, scrollSpeed);
           if (scroller) startScroll(scrollSpeed);
         } })),
-    h('label', {}, 'Columns ',
-      h('select', { 'aria-label': 'Columns', onchange: (e) => { settings.columns = e.target.value; saveSettings(); } },
-        [['auto', 'Auto (2 on tablets)'], ['1', 'One'], ['2', 'Two']].map(([v, t]) => h('option', { value: v, selected: v === settings.columns }, t)))),
-    h('label', { class: 'check' },
-      h('input', { type: 'checkbox', checked: settings.chords,
-        onchange: (e) => { settings.chords = e.target.checked; saveSettings(); } }), ' Show chords'),
-    h('a', { class: 'btn', href: '#/colours' }, 'Colours…'),
-    h('label', { class: 'notes-label' }, 'My notes', notesBox));
-  notesBox.addEventListener('input', debounce(() => change({ notes: notesBox.value }), 400));
+    h('div', { class: 'opt-row' }, h('label', { class: 'opt-label' }, 'My notes'), notesBox),
+    h('div', { class: 'panel-links' },
+      h('a', { class: 'btn', href: '#/colours' }, 'Colours…'),
+      isLeader() && !nav?.offline ? h('a', { class: 'btn', href: `#/edit/${id}` }, 'Edit song') : null),
+  ];
 
-  const meta = [song.artist, song.tempo && `${song.tempo} bpm`, song.time].filter(Boolean).join(' · ');
-  const main = h('main', { class: 'song', onclick: () => scroller && stopScroll() },
-    h('div', { class: 'song-info' }, keyLabel, capoLabel),
+  const drawPanel = () => {
+    panelBody.replaceChildren(
+      h('div', { class: 'panel-tabs', role: 'tablist' }, [['chords', 'Chords'], ['display', 'Display']].map(([k, t]) =>
+        h('button', { type: 'button', role: 'tab', class: panelTab === k ? 'on' : '', 'aria-selected': String(panelTab === k),
+          onclick: () => { panelTab = k; drawPanel(); } }, t)),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close settings', onclick: () => togglePanel() }, icon('close'))),
+      ...(panelTab === 'chords' ? chordsTab() : displayTab()));
+  };
+  const togglePanel = (tab) => {
+    const open = panel.hidden || (tab && tab !== panelTab);
+    if (tab) panelTab = tab;
+    panel.hidden = !open;
+    if (open) drawPanel();
+  };
+
+  // ----- side drawer: the setlist (performance mode) or the library -----
+  const drawer = songDrawer({ song, nav });
+  drawer.toggle(drawerPinned() && wideScreen());
+
+  const prevNext = nav ? h('div', { class: 'float-nav' },
+    h('button', { type: 'button', class: 'fab', 'aria-label': 'Previous song', disabled: !nav.prev, onclick: () => nav.prev?.() }, icon('prev')),
+    h('button', { type: 'button', class: 'fab', 'aria-label': 'Next song', disabled: !nav.next, onclick: () => nav.next?.() }, icon('next'))) : null;
+  const scrollButton = h('button', { type: 'button', class: 'fab', id: 'scroll-btn', 'aria-label': 'Auto-scroll',
+    onclick: (e) => { e.stopPropagation(); scroller ? stopScroll() : startScroll(scrollSpeed); } }, icon('play'));
+
+  const main = h('main', { class: 'song', onclick: () => { if (scroller) stopScroll(); if (!panel.hidden) togglePanel(); } },
     notesView,
     sheetHost,
     song.copyright || song.ccliNumber
@@ -279,37 +392,174 @@ function mountSongView({ song, prefs, backHref, bandTranspose = 0, itemNotes = n
   if (nav) addSwipe(main, nav);
 
   app.replaceChildren(
-    h('header', { class: 'topbar song-top' },
-      h('a', { class: 'btn icon', href: backHref, 'aria-label': 'Back' }, '‹'),
-      h('div', { class: 'song-heading' },
-        h('h1', {}, song.title),
-        h('div', { class: 'meta' }, [nav?.position, meta].filter(Boolean).join(' · '))),
-      nav?.offline ? h('span', { class: 'badge', title: 'Showing the copy saved on this device' }, 'Offline') : null,
-      !nav && isLeader() && h('a', { class: 'btn', href: `#/edit/${id}` }, 'Edit')),
-    main,
-    settingsPanel,
-    h('nav', { class: 'toolbar', 'aria-label': 'Song controls' },
-      nav && h('div', { class: 'group' },
-        h('button', { class: 'btn', 'aria-label': 'Previous song', disabled: !nav.prev, onclick: () => nav.prev?.() }, '⏮'),
-        h('button', { class: 'btn', 'aria-label': 'Next song', disabled: !nav.next, onclick: () => nav.next?.() }, '⏭')),
-      h('div', { class: 'group' },
-        h('button', { class: 'btn', 'aria-label': 'Transpose down', onclick: () => change({ transpose: wrap(prefs.transpose - 1), spelling: null }) }, '♭'),
-        h('button', { class: 'btn', 'aria-label': 'Choose key', onclick: () => openKeyPicker() }, 'Key'),
-        h('button', { class: 'btn', 'aria-label': 'Transpose up', onclick: () => change({ transpose: wrap(prefs.transpose + 1), spelling: null }) }, '♯')),
-      h('div', { class: 'group' },
-        h('button', { class: 'btn', 'aria-label': 'Smaller text', onclick: () => { settings.fontSize = Math.max(12, settings.fontSize - 2); saveSettings(); } }, 'A−'),
-        h('button', { class: 'btn', 'aria-label': 'Larger text', onclick: () => { settings.fontSize = Math.min(48, settings.fontSize + 2); saveSettings(); } }, 'A+')),
-      h('div', { class: 'group' },
-        h('button', { class: 'btn', id: 'scroll-btn', 'aria-label': 'Auto-scroll',
-          onclick: (e) => { e.stopPropagation(); scroller ? stopScroll() : startScroll(scrollSpeed); } }, '▶'),
-        h('button', { class: 'btn', 'aria-label': 'Dark mode', onclick: () => { settings.dark = !settings.dark; saveSettings(); } }, 'Dark'),
-        h('button', { class: 'btn', 'aria-label': 'More settings', 'aria-expanded': 'false',
-          onclick: (e) => {
-            settingsPanel.hidden = !settingsPanel.hidden;
-            e.currentTarget.setAttribute('aria-expanded', String(!settingsPanel.hidden));
-          } }, '⋯'))));
+    drawer.element,
+    h('div', { class: 'song-shell' },
+      h('header', { class: 'topbar song-top' },
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Setlist and songs', 'aria-expanded': String(drawer.isOpen()),
+          onclick: (e) => { drawer.toggle(); e.currentTarget.setAttribute('aria-expanded', String(drawer.isOpen())); } }, icon('menu')),
+        h('div', { class: 'title-wrap' }, titleButton,
+          nav?.position ? h('div', { class: 'position' }, nav.position) : null),
+        nav?.offline ? h('span', { class: 'badge', title: 'Showing the copy saved on this device' }, 'Offline') : null,
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Song settings', onclick: () => togglePanel('display') }, icon('sliders'))),
+      main,
+      panel,
+      h('div', { class: 'fab-stack' }, scrollButton),
+      prevNext));
   draw();
   window.scrollTo(0, 0);
+}
+
+const drawerPinned = () => sessionStorage.getItem('chordbook.drawer') === 'open';
+
+/** The left drawer. In a setlist it lists the set with Reorder, Edit, Share and Print; otherwise the library. */
+function songDrawer({ song, nav }) {
+  const set = nav?.set;
+  const backdrop = h('div', { class: 'drawer-backdrop', onclick: () => toggle(false) });
+  const list = h('ol', { class: 'drawer-list' });
+  const actions = h('div', { class: 'drawer-actions' });
+  let reordering = null; // working copy of the items while reordering
+
+  const toggle = (open = !isOpen()) => {
+    document.documentElement.classList.toggle('drawer-open', open);
+    sessionStorage.setItem('chordbook.drawer', open ? 'open' : 'closed');
+  };
+  const isOpen = () => document.documentElement.classList.contains('drawer-open');
+
+  const songRow = (title, key, href, current) => h('li', { class: current ? 'current' : '' },
+    h('a', { href, 'aria-current': current ? 'true' : null, onclick: () => { if (!wideScreen()) toggle(false); } },
+      h('span', { class: 'title' }, title), key ? h('strong', { class: 'key' }, ` [${key}]`) : null));
+
+  const drawSet = () => {
+    const items = reordering ?? set.bundle.items;
+    list.replaceChildren(...items.map((item, i) => {
+      const key = transposeKey(item.song.key, item.transpose);
+      if (!reordering) return songRow(item.song.title, key, `#/play/${set.id}/${i}`, i === set.index);
+      const move = (d) => {
+        const j = i + d;
+        [reordering[i], reordering[j]] = [reordering[j], reordering[i]];
+        drawSet();
+      };
+      return h('li', { class: `reorder${item === set.bundle.items[set.index] ? ' current' : ''}` },
+        h('span', { class: 'title' }, item.song.title),
+        h('button', { type: 'button', class: 'icon-btn small', 'aria-label': `Move ${item.song.title} up`, disabled: i === 0, onclick: () => move(-1) }, '↑'),
+        h('button', { type: 'button', class: 'icon-btn small', 'aria-label': `Move ${item.song.title} down`, disabled: i === items.length - 1, onclick: () => move(1) }, '↓'));
+    }));
+    const canEdit = isLeader() && !nav.offline;
+    actions.replaceChildren(...(reordering
+      ? [h('button', { type: 'button', class: 'link', onclick: () => { reordering = null; drawSet(); } }, 'Cancel'),
+        h('button', { type: 'button', class: 'link strong', onclick: saveOrder }, 'Done')]
+      : [canEdit && h('button', { type: 'button', class: 'link', onclick: () => { reordering = [...set.bundle.items]; drawSet(); } }, 'Reorder'),
+        canEdit && h('a', { class: 'link', href: `#/setlist-edit/${set.id}` }, 'Edit'),
+        h('button', { type: 'button', class: 'link', onclick: shareSet }, 'Share'),
+        h('a', { class: 'link', href: `#/print/${set.id}` }, 'Print')].filter(Boolean)));
+  };
+
+  const saveOrder = async () => {
+    const { bundle } = set;
+    const currentItem = bundle.items[set.index];
+    try {
+      await api.updateSetlist(set.id, {
+        name: bundle.name, eventDate: bundle.eventDate, notes: bundle.notes,
+        items: reordering.map((i) => ({ songId: i.song.id, transpose: i.transpose, notes: i.notes })),
+      });
+      bundle.items = reordering;
+      reordering = null;
+      toast('Order saved');
+      performance$ = null; // reload the saved bundle (and offline copy) on the next song
+      const newIndex = bundle.items.indexOf(currentItem);
+      if (newIndex !== set.index) location.hash = `#/play/${set.id}/${newIndex}`; else drawSet();
+    } catch (e) {
+      toast(errorText(e), true);
+    }
+  };
+
+  const shareSet = async () => {
+    const { bundle } = set;
+    const text = [`${bundle.name} (${formatDate(bundle.eventDate)})`,
+      ...bundle.items.map((item, i) => {
+        const key = transposeKey(item.song.key, item.transpose);
+        return `${i + 1}. ${item.song.title}${key ? ` [${key}]` : ''}`;
+      })].join('\n');
+    try {
+      if (navigator.share) await navigator.share({ title: bundle.name, text });
+      else { await navigator.clipboard.writeText(text); toast('Setlist copied'); }
+    } catch (e) {
+      if (e?.name !== 'AbortError') toast('Could not share the setlist', true);
+    }
+  };
+
+  const drawLibrary = () => {
+    const search = h('input', { type: 'search', placeholder: 'Search songs', 'aria-label': 'Search songs', autocomplete: 'off' });
+    const load = async () => {
+      try {
+        const page = await api.searchSongs(search.value.trim());
+        list.replaceChildren(...page.items.map((s) => songRow(s.title, s.key, `#/song/${s.id}`, s.id === song.id)));
+      } catch { list.replaceChildren(h('li', { class: 'empty' }, 'Songs are not available offline.')); }
+    };
+    search.addEventListener('input', debounce(load, 200));
+    actions.replaceChildren(search);
+    load();
+  };
+
+  const element = h('div', { class: 'drawer-root' },
+    backdrop,
+    h('aside', { class: 'drawer', 'aria-label': set ? 'Setlist' : 'Songs' },
+      h('div', { class: 'drawer-head' },
+        h('a', { class: 'icon-btn', href: '#/', 'aria-label': 'Home' }, icon('home')),
+        h('div', { class: 'drawer-title' },
+          h('strong', {}, set ? set.bundle.name : 'Songs'),
+          set ? h('span', { class: 'muted' }, formatDate(set.bundle.eventDate)) : null),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: () => toggle(false) }, icon('close'))),
+      actions,
+      list,
+      h('div', { class: 'drawer-foot' },
+        h('a', { href: '#/setlists' }, 'Setlists'),
+        h('a', { href: '#/account' }, icon('gear'), ` ${me?.displayName ?? 'Settings'}`))));
+  if (set) drawSet(); else drawLibrary();
+  return { element, toggle, isOpen };
+}
+
+const wideScreen = () => matchMedia('(min-width: 1000px)').matches;
+
+/** A whole setlist laid out for printing: each song on a new page with the band key and the player's settings. */
+async function printScreen(setlistId) {
+  keepAwake(false);
+  let bundle;
+  try {
+    ({ bundle } = await loadSetlistBundle(setlistId));
+  } catch (e) {
+    toast(errorText(e), true);
+    location.hash = '#/setlists';
+    return;
+  }
+  const pages = bundle.items.map((item) => {
+    const p = item.preferences ?? { transpose: 0, capo: 0 };
+    const opts = effectiveChordOptions(p.chords, settings.chordSystem);
+    const v = viewKeys(item.song.key, item.transpose + p.transpose, p.capo, p.spelling ?? null, INSTRUMENT_SHIFT[opts.instrument]);
+    const facts = [v.soundingKey && `Key - ${v.soundingKey}`, p.capo ? `Capo ${p.capo}` : null,
+      item.song.time && `Time - ${item.song.time}`, item.song.tempo && `${item.song.tempo} BPM`].filter(Boolean);
+    return h('article', { class: 'print-song' },
+      renderSheet(item.song.sheet, {
+        header: h('header', { class: 'title-block' }, h('h2', {}, item.song.title),
+          item.song.artist ? h('div', { class: 'artist' }, item.song.artist) : null,
+          facts.length ? h('div', { class: 'facts' }, facts.join(' | ')) : null,
+          item.notes ? h('div', { class: 'notes-view' }, item.notes) : null),
+        position: opts.position, shift: v.shapeShift, useFlats: v.useFlats, style: opts.style, split: opts.split, key: v.shapeKey,
+      }));
+  });
+  app.replaceChildren(
+    h('header', { class: 'topbar no-print' },
+      h('a', { class: 'btn icon', href: `#/play/${setlistId}/0`, 'aria-label': 'Back' }, '‹'),
+      h('h1', {}, `Print: ${bundle.name}`),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => window.print() }, 'Print'))),
+    h('main', { class: 'song print-view' },
+      h('section', { class: 'print-cover' }, h('h1', {}, bundle.name), h('p', {}, formatDate(bundle.eventDate)),
+        h('ol', {}, bundle.items.map((item) => {
+          const key = transposeKey(item.song.key, item.transpose);
+          return h('li', {}, item.song.title, key ? h('strong', {}, ` [${key}]`) : null);
+        }))),
+      ...pages));
+  setTimeout(() => window.print(), 300);
 }
 
 function addSwipe(target, nav) {
@@ -355,9 +605,9 @@ async function playScreen(setlistId, index) {
     prefs: item.preferences,
     bandTranspose: item.transpose,
     itemNotes: item.notes,
-    backHref: `#/setlist/${setlistId}`,
     onPrefs: (p) => { item.preferences = p; },
     nav: {
+      set: { id: setlistId, bundle, index: i },
       position: `${i + 1} of ${bundle.items.length}`,
       offline,
       nextTitle: bundle.items[i + 1]?.song.title,
@@ -369,7 +619,6 @@ async function playScreen(setlistId, index) {
 }
 let currentNav = null;
 
-const wrap = (n) => (n > 11 ? n - 12 : n < -11 ? n + 12 : n);
 const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
 
 async function editScreen(id) {
@@ -852,11 +1101,13 @@ async function route() {
   stopScroll();
   const [, screen, id, index] = location.hash.match(/^#\/([a-z-]*)\/?(\d+)?\/?(\d+)?/) ?? [];
   if (screen !== 'play') currentNav = null;
+  if (screen !== 'play' && screen !== 'song') document.documentElement.classList.remove('drawer-open');
   switch (screen) {
     case 'setlists': return setlistsScreen();
     case 'setlist': return setlistScreen(Number(id));
     case 'setlist-edit': return setlistEditScreen(id ? Number(id) : null);
     case 'play': return playScreen(Number(id), Number(index ?? 0));
+    case 'print': return printScreen(Number(id));
     case 'song': return songScreen(Number(id));
     case 'edit': return editScreen(Number(id));
     case 'new': return editScreen(null);

@@ -39,7 +39,7 @@ public class SongPreferenceService {
         long userId = userService.byUsername(username).getId();
         SongPreference entity = repository.findByUserIdAndSongId(userId, songId)
                 .orElseGet(() -> repository.save(new SongPreference(userId, songId)));
-        entity.update(preferences.transpose(), preferences.capo(), preferences.notes(), preferences.spelling());
+        entity.update(preferences);
         return Preferences.of(entity);
     }
 }
