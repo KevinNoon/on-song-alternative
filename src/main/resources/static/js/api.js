@@ -80,4 +80,7 @@ export const api = {
   importSources: (sources) => request('POST', '/api/songs/import/batch', { sources }),
   preferences: (id) => request('GET', `/api/songs/${id}/preferences`),
   savePreferences: (id, prefs) => request('PUT', `/api/songs/${id}/preferences`, prefs),
+  annotations: (id) => request('GET', `/api/songs/${id}/annotations`),
+  saveAnnotations: (id, data) => request('PUT', `/api/songs/${id}/annotations`, { data }),
+  deleteAnnotations: (id) => request('DELETE', `/api/songs/${id}/annotations`),
 };

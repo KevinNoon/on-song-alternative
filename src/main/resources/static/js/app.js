@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { renderSheet } from './render.js';
 import { keyChoices, transposeKey, viewKeys } from './transpose.js';
 import { effectiveChordOptions, INSTRUMENT_SHIFT } from './chords.js';
+import { AnnotationLayer, parseDrawing, PEN_COLOURS } from './annotate.js';
 import { debounce, errorText, formatDate, h, toast } from './ui.js';
 import {
   clearOfflineData, currentUser, flushPendingPreferences, loadSetlistBundle, savePreferences, savedSetlist,
@@ -189,6 +190,11 @@ const ICONS = {
   pause: '<path d="M8 5v14M16 5v14"/>',
   prev: '<path d="M15 5l-7 7 7 7"/>',
   next: '<path d="M9 5l7 7-7 7"/>',
+  highlight: '<path d="m9 11-5 5v4h4l5-5"/><path d="m9 11 6-6 4 4-6 6z"/><path d="M14 20h6"/>',
+  text: '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
+  select: '<path d="M4 4h4M4 4v4M20 4h-4M20 4v4M4 20h4M4 20v-4"/><path d="m12 12 8 3-3.5 1.5L15 20z"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
 };
 function icon(name) {
@@ -224,6 +230,9 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
   let panelTab = 'chords';
 
   const sheetHost = h('div', { class: 'sheet-host' });
+  const annotHost = h('div', { class: 'annot-host' }, sheetHost);
+  const layer = new AnnotationLayer(annotHost);
+  api.annotations(id).then((a) => { if (a?.data) layer.load(parseDrawing(a.data)); }).catch(() => { /* offline: no marks */ });
   const notesView = h('div', { class: 'notes-view' });
   const titleButton = h('button', { class: 'title-button', type: 'button', 'aria-haspopup': 'dialog',
     onclick: () => togglePanel('chords') });
@@ -371,6 +380,8 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
     if (open) drawPanel();
   };
 
+  const annotate = annotationMode({ id, title: () => titleButton.textContent.replace(' ▾', ''), layer });
+
   // ----- side drawer: the setlist (performance mode) or the library -----
   const drawer = songDrawer({ song, nav });
   drawer.toggle(drawerPinned() && wideScreen());
@@ -383,7 +394,7 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
 
   const main = h('main', { class: 'song', onclick: () => { if (scroller) stopScroll(); if (!panel.hidden) togglePanel(); } },
     notesView,
-    sheetHost,
+    annotHost,
     song.copyright || song.ccliNumber
       ? h('footer', { class: 'credits' }, [song.copyright, song.ccliNumber && `CCLI Song # ${song.ccliNumber}`]
         .filter(Boolean).join(' · '))
@@ -400,13 +411,78 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
         h('div', { class: 'title-wrap' }, titleButton,
           nav?.position ? h('div', { class: 'position' }, nav.position) : null),
         nav?.offline ? h('span', { class: 'badge', title: 'Showing the copy saved on this device' }, 'Offline') : null,
-        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Song settings', onclick: () => togglePanel('display') }, icon('sliders'))),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Song settings', onclick: () => togglePanel('display') }, icon('sliders')),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Annotate', onclick: () => annotate.start() }, icon('pen'))),
+      annotate.bar,
       main,
       panel,
       h('div', { class: 'fab-stack' }, scrollButton),
-      prevNext));
+      prevNext,
+      annotate.tools));
   draw();
   window.scrollTo(0, 0);
+}
+
+/**
+ * Annotation mode: the top bar becomes Cancel | title | Save and a tool menu floats bottom right
+ * (colour, Annotate, Highlight, Text, Select, Undo, Clear). Marks are saved for this user only.
+ */
+function annotationMode({ id, title, layer }) {
+  let before = null;
+  const heading = h('div', { class: 'title-wrap' }, h('strong', { class: 'annot-title' }));
+  const bar = h('header', { class: 'topbar song-top annot-bar', hidden: true },
+    h('button', { type: 'button', class: 'link', onclick: () => stop(false) }, 'Cancel'),
+    heading,
+    h('button', { type: 'button', class: 'link strong', onclick: () => stop(true) }, 'Save'));
+  const tools = h('div', { class: 'annot-tools', role: 'toolbar', 'aria-label': 'Annotation tools', hidden: true });
+
+  const tool = (key, label, iconName, onclick, { on = false, disabled = false } = {}) =>
+    h('button', { type: 'button', class: `annot-tool${on ? ' on' : ''}`, 'aria-pressed': key ? String(on) : null, disabled, onclick },
+      h('span', { class: 'annot-label' }, label), h('span', { class: 'annot-icon' }, icon(iconName)));
+  const drawTools = () => {
+    const pick = (t) => () => { layer.setTool(t); drawTools(); };
+    tools.replaceChildren(...[
+      h('button', { type: 'button', class: 'annot-colour', style: `--pen:${layer.colour}`, 'aria-label': 'Pen colour',
+        onclick: () => { layer.colour = PEN_COLOURS[(PEN_COLOURS.indexOf(layer.colour) + 1) % PEN_COLOURS.length]; drawTools(); } }),
+      tool('pen', 'Annotate', 'pen', pick('pen'), { on: layer.tool === 'pen' }),
+      tool('highlight', 'Highlight', 'highlight', pick('highlight'), { on: layer.tool === 'highlight' }),
+      tool('text', 'Text', 'text', pick('text'), { on: layer.tool === 'text' }),
+      tool('select', 'Select', 'select', pick('select'), { on: layer.tool === 'select' }),
+      layer.selected != null ? tool(null, 'Delete', 'trash', () => layer.deleteSelected()) : null,
+      tool(null, 'Undo', 'undo', () => layer.undo(), { disabled: layer.history.length === 0 }),
+      tool(null, 'Clear', 'close', () => { if (confirm('Remove all your marks on this song?')) layer.clear(); }, { disabled: layer.isEmpty() }),
+    ].filter(Boolean));
+  };
+  layer.onChange = drawTools;
+
+  const start = () => {
+    if (scroller) stopScroll();
+    before = layer.serialize();
+    heading.firstChild.textContent = title();
+    document.documentElement.classList.add('annotating');
+    bar.hidden = false;
+    tools.hidden = false;
+    layer.setEditing(true);
+    drawTools();
+  };
+  const stop = async (save) => {
+    if (save) {
+      try {
+        if (layer.isEmpty()) await api.deleteAnnotations(id); else await api.saveAnnotations(id, layer.serialize());
+        toast('Annotations saved');
+      } catch (e) {
+        toast(`Couldn't save annotations: ${errorText(e)}`, true);
+        return;
+      }
+    } else {
+      layer.load(parseDrawing(before));
+    }
+    document.documentElement.classList.remove('annotating');
+    bar.hidden = true;
+    tools.hidden = true;
+    layer.setEditing(false);
+  };
+  return { bar, tools, start };
 }
 
 const drawerPinned = () => sessionStorage.getItem('chordbook.drawer') === 'open';
@@ -568,7 +644,7 @@ function addSwipe(target, nav) {
     if (e.touches.length === 1) start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   }, { passive: true });
   target.addEventListener('touchend', (e) => {
-    if (!start) return;
+    if (!start || document.documentElement.classList.contains('annotating')) return;
     const dx = e.changedTouches[0].clientX - start.x;
     const dy = e.changedTouches[0].clientY - start.y;
     start = null;
@@ -1102,6 +1178,7 @@ async function route() {
   const [, screen, id, index] = location.hash.match(/^#\/([a-z-]*)\/?(\d+)?\/?(\d+)?/) ?? [];
   if (screen !== 'play') currentNav = null;
   if (screen !== 'play' && screen !== 'song') document.documentElement.classList.remove('drawer-open');
+  document.documentElement.classList.remove('annotating');
   switch (screen) {
     case 'setlists': return setlistsScreen();
     case 'setlist': return setlistScreen(Number(id));
@@ -1123,7 +1200,7 @@ async function route() {
 // Left/Right always change song in a setlist. Down/PageDown/Space scroll a page, and at the bottom of a song move
 // to the next one; Up/PageUp scroll back, and at the top go to the previous song.
 document.addEventListener('keydown', (e) => {
-  const inSong = /^#\/(song|play)\//.test(location.hash);
+  const inSong = /^#\/(song|play)\//.test(location.hash) && !document.documentElement.classList.contains('annotating');
   if (!inSong || e.target.matches('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
   const page = window.innerHeight * 0.8;
   const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
