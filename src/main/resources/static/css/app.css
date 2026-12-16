@@ -439,3 +439,26 @@ input[type=search] { padding-left: 2.4rem; background-repeat: no-repeat; backgro
 @media (max-width: 600px) {
   .float-nav { left: auto; right: max(1rem, env(safe-area-inset-right)); transform: none; bottom: calc(4.6rem + var(--safe-bottom)); flex-direction: column; gap: .6rem; }
 }
+
+/* ---------- annotations ---------- */
+.annot-host { position: relative; }
+.annotation-canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+.annotation-canvas.editing { pointer-events: auto; touch-action: none; cursor: crosshair; }
+.annot-bar[hidden], .annot-tools[hidden] { display: none; }
+.annot-bar .link { min-height: var(--tap); padding: 0 .6rem; font-size: 1.05rem; }
+.annot-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.annotating .song-top:not(.annot-bar), .annotating .fab-stack, .annotating .float-nav { display: none; }
+.annotating .song { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+.annot-tools { position: fixed; z-index: 7; right: max(.75rem, env(safe-area-inset-right)); bottom: calc(1rem + var(--safe-bottom));
+  display: grid; justify-items: end; gap: .55rem; }
+.annot-tool { display: flex; align-items: center; gap: .5rem; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; }
+.annot-tool:disabled { opacity: .4; }
+.annot-label { padding: .35rem .75rem; border-radius: 999px; background: rgb(30 30 36 / .82); color: #fff; font-size: .85rem; font-weight: 600; }
+.annot-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--surface);
+  color: var(--fg); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.annot-tool.on .annot-icon { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.annot-colour { width: 46px; height: 46px; border-radius: 50%; border: 3px solid var(--surface); background: var(--pen);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow); cursor: pointer; }
+@media (max-width: 600px) { .annot-label { display: none; } .annot-tools { gap: .45rem; } }
+@media print { .annotation-canvas { display: none; } }
+.annotating .song { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
