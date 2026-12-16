@@ -96,6 +96,28 @@ class PreferenceIntegrationTest {
     }
 
     @Test
+    void chordOptionsAreSavedPerSongAndNullMeansSystemSetting() throws Exception {
+        mvc.perform(get("/api/songs/{id}/preferences", songId).with(httpBasic("singer", "singer-pass")))
+                .andExpect(jsonPath("$.chords.style").doesNotExist());
+        mvc.perform(put("/api/songs/{id}/preferences", songId).with(httpBasic("singer", "singer-pass")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"transpose": 0, "capo": 1,
+                                 "chords": {"instrument": "B_FLAT", "position": "INLINE", "style": "NUMERIC", "split": "CHORD_ONLY"}}
+                                """))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/songs/{id}/preferences", songId).with(httpBasic("singer", "singer-pass")))
+                .andExpect(jsonPath("$.chords.instrument").value("B_FLAT"))
+                .andExpect(jsonPath("$.chords.position").value("INLINE"))
+                .andExpect(jsonPath("$.chords.style").value("NUMERIC"))
+                .andExpect(jsonPath("$.chords.split").value("CHORD_ONLY"));
+        mvc.perform(get("/api/songs/{id}/preferences", songId).with(httpBasic("guitar", "guitar-pass")))
+                .andExpect(jsonPath("$.chords.style").doesNotExist());
+        mvc.perform(put("/api/songs/{id}/preferences", songId).with(httpBasic("singer", "singer-pass")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"transpose\": 0, \"capo\": 0, \"chords\": {\"style\": \"KLINGON\"}}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void rejectsOutOfRangeValuesAndUnknownSongs() throws Exception {
         mvc.perform(put("/api/songs/{id}/preferences", songId).with(httpBasic("singer", "singer-pass")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"transpose\": 20, \"capo\": 0}"))

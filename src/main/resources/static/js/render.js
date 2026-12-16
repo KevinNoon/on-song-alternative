@@ -1,5 +1,5 @@
 // Renders a parsed ChordSheet (from the API) into DOM nodes. Uses textContent only: no HTML injection.
-import { transposeChord } from './transpose.js';
+import { displayChord } from './chords.js';
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -8,18 +8,27 @@ const el = (tag, className, text) => {
   return node;
 };
 
-export function renderSheet(sheet, { shift = 0, useFlats } = {}) {
-  const root = el('div', 'sheet');
+/**
+ * `chords` controls how each chord is shown: { shift, useFlats, style, split, key } (see chords.js).
+ * `position` is 'ABOVE' (chords over the lyrics) or 'INLINE' (chords within the line).
+ * `header` (optional) is a node placed before the first section, such as the title block.
+ */
+export function renderSheet(sheet, { position = 'ABOVE', header = null, ...chords } = {}) {
+  const root = el('div', `sheet${position === 'INLINE' ? ' chords-inline' : ''}`);
+  if (header) root.append(header);
+  const body = el('div', 'sheet-body');
+  root.append(body);
+  const show = (chord) => displayChord(chord, chords);
   for (const section of sheet.sections) {
     const block = el('section', `section section-${section.type.toLowerCase().replace('_', '-')}`);
     if (section.label) block.append(el('h3', 'section-label', section.label));
-    for (const line of section.lines) block.append(renderLine(line, shift, useFlats));
-    root.append(block);
+    for (const line of section.lines) block.append(renderLine(line, show));
+    body.append(block);
   }
   return root;
 }
 
-function renderLine(line, shift, useFlats) {
+function renderLine(line, show) {
   if (line.kind === 'COMMENT') return el('div', 'line comment', line.segments[0]?.text ?? '');
   if (line.kind === 'TAB') return el('pre', 'line tab', line.segments[0]?.text ?? '');
   if (line.segments.length === 0) return el('div', 'line spacer');
@@ -27,14 +36,21 @@ function renderLine(line, shift, useFlats) {
   const hasChords = line.segments.some((s) => s.chord);
   const hasLyrics = line.segments.some((s) => s.text.trim());
   const row = el('div', `line${hasChords ? ' has-chords' : ''}${hasLyrics ? '' : ' chords-only'}`);
-  for (const seg of line.segments) {
+  // Segments that split one word ("ci[C]ty") are grouped so a line never wraps in the middle of a word.
+  let word = null;
+  line.segments.forEach((seg, i) => {
     const span = el('span', 'seg');
     if (hasChords) {
-      span.append(el('span', 'chord', seg.chord ? transposeChord(seg.chord, shift, useFlats) : ' '));
+      span.append(el('span', seg.chord ? 'chord' : 'chord empty', seg.chord ? show(seg.chord) : '\u00a0'));
     }
-    // Keep spaces visible so words stay separated where a segment boundary falls between them.
-    span.append(el('span', 'lyric', seg.text.replace(/ /g, ' ') || ' '));
-    row.append(span);
-  }
+    // Spaces stay visible (white-space: pre) so words remain separated where a segment boundary falls between them.
+    span.append(el('span', 'lyric', seg.text || '\u00a0'));
+    const startsWord = i === 0 || /\s$/.test(line.segments[i - 1].text) || /^\s/.test(seg.text);
+    if (startsWord) {
+      word = el('span', 'word');
+      row.append(word);
+    }
+    word.append(span);
+  });
   return row;
 }
