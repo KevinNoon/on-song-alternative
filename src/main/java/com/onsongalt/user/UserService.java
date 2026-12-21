@@ -1,5 +1,6 @@
 package com.onsongalt.user;
 
+import com.onsongalt.preference.ChordOptions;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +50,14 @@ public class UserService {
             throw new UserException("Current password is incorrect");
         }
         user.changePassword(passwordEncoder.encode(newPassword));
+    }
+
+    /** Sets the instrument a player reads for, so every song shows in that instrument's key. */
+    @Transactional
+    public AppUser changeInstrument(String username, ChordOptions.Instrument instrument) {
+        AppUser user = byUsername(username);
+        user.changeInstrument(instrument);
+        return user;
     }
 
     /** Leader edit of another account. Refuses to demote the last leader or yourself (to avoid lock-out). */

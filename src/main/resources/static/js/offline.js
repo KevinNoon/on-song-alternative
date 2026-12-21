@@ -33,6 +33,11 @@ export async function currentUser() {
   }
 }
 
+/** Keeps the signed-in user's latest details (e.g. a new instrument) for offline use. */
+export function rememberUser(me) {
+  write('me', me);
+}
+
 /** Loads a setlist bundle from the server and keeps a copy; uses the copy when offline. */
 export async function loadSetlistBundle(id) {
   try {

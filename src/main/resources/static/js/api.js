@@ -57,6 +57,7 @@ export const api = {
     for (const f of files) form.append('files', f, f.name);
     return request('POST', '/api/songs/import', form);
   },
+  setInstrument: (instrument) => request('PUT', '/api/me/instrument', { instrument }),
   changePassword: (body) => request('PUT', '/api/me/password', body),
   users: () => request('GET', '/api/users'),
   createUser: (user) => request('POST', '/api/users', user),

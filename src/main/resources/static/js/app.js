@@ -5,7 +5,7 @@ import { effectiveChordOptions, INSTRUMENT_SHIFT } from './chords.js';
 import { AnnotationLayer, parseDrawing, PEN_COLOURS } from './annotate.js';
 import { debounce, errorText, formatDate, h, toast } from './ui.js';
 import {
-  clearOfflineData, currentUser, flushPendingPreferences, loadSetlistBundle, savePreferences, savedSetlist,
+  clearOfflineData, currentUser, flushPendingPreferences, loadSetlistBundle, rememberUser, savePreferences, savedSetlist,
 } from './offline.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -212,6 +212,42 @@ function segmented(label, options, value, onPick) {
 }
 
 const INSTRUMENTS = [['OFF', 'Off'], ['B_FLAT', 'B♭'], ['E_FLAT', 'E♭'], ['F', 'F'], ['G', 'G']];
+/** What each transposing setting suits, for the Account screen. */
+const INSTRUMENT_EXAMPLES = {
+  OFF: 'Concert pitch: piano, keys, guitar, bass, voice, flute, violin, trombone',
+  B_FLAT: 'B♭: trumpet, cornet, clarinet, soprano and tenor sax, flugelhorn',
+  E_FLAT: 'E♭: alto and baritone sax, E♭ horn',
+  F: 'F: French horn, cor anglais',
+  G: 'G: alto flute',
+};
+
+/** The player's own chord defaults: their instrument (kept on the server, so it follows them) plus this device's other choices. */
+const systemChords = () => ({ ...settings.chordSystem, instrument: me?.instrument ?? 'OFF' });
+
+/** Saves the player's instrument to their account; every song without its own instrument setting follows it. */
+async function setMyInstrument(instrument) {
+  const previous = me.instrument;
+  me = { ...me, instrument };
+  rememberUser(me);
+  try {
+    me = await api.setInstrument(instrument);
+    rememberUser(me);
+  } catch (e) {
+    me = { ...me, instrument: previous };
+    rememberUser(me);
+    toast(`Couldn't save your instrument: ${errorText(e)}`, true);
+    throw e;
+  }
+}
+
+/** Instrument used to be a per-device setting; move it to the account the first time this device signs in. */
+function adoptDeviceInstrument() {
+  const old = settings.chordSystem?.instrument;
+  if (!old) return;
+  delete settings.chordSystem.instrument;
+  saveSettings();
+  if (old !== 'OFF' && (me.instrument ?? 'OFF') === 'OFF') setMyInstrument(old).catch(() => {});
+}
 const POSITIONS = [['ABOVE', 'Above'], ['INLINE', 'Inline']];
 const STYLES = [['ALPHA', 'Alpha'], ['NUMERIC', 'Numeric'], ['ROMAN', 'Roman'], ['SOLFEGE', 'Solfège']];
 const SPLITS = [['BOTH', 'Both'], ['BASS_ONLY', 'Bass only'], ['CHORD_ONLY', 'Chord only']];
@@ -249,7 +285,7 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
     }
   }, 500);
 
-  const chordOptions = () => effectiveChordOptions(prefs.chords, settings.chordSystem);
+  const chordOptions = () => effectiveChordOptions(prefs.chords, systemChords());
   const view = () => {
     const opts = chordOptions();
     return { opts, ...viewKeys(song.key, bandTranspose + prefs.transpose, prefs.capo, prefs.spelling ?? null, INSTRUMENT_SHIFT[opts.instrument]) };
@@ -290,7 +326,10 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
   };
   const scope = () => settings.chordScope ?? 'SONG';
   const setChordOption = (k, value) => {
-    if (scope() === 'SYSTEM') {
+    if (scope() === 'SYSTEM' && k === 'instrument') {
+      setMyInstrument(value).catch(() => {}).finally(draw);
+      draw();
+    } else if (scope() === 'SYSTEM') {
       settings.chordSystem = { ...settings.chordSystem, [k]: value };
       saveSettings();
       draw();
@@ -305,7 +344,7 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
     const original = transposeKey(song.key, bandTranspose);
     const current = viewKeys(song.key, bandTranspose + prefs.transpose, 0, prefs.spelling ?? null).soundingKey;
     const isCurrent = (c) => c.transpose === prefs.transpose && (!current || c.key === current);
-    const shown = scope() === 'SYSTEM' ? effectiveChordOptions(null, settings.chordSystem) : v.opts;
+    const shown = scope() === 'SYSTEM' ? effectiveChordOptions(null, systemChords()) : v.opts;
     const songHasOwn = Object.values(prefs.chords ?? {}).some((x) => x != null);
     return [
       h('div', { class: 'opt-row' },
@@ -334,7 +373,7 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
           : null),
       h('p', { class: 'hint small' }, scope() === 'SONG'
         ? 'Instrument, position, style and split apply to this song only. Key and capo are always per song.'
-        : 'Instrument, position, style and split apply to every song that has no setting of its own, on this device.'),
+        : 'Your instrument follows you to every device. Position, style and split apply on this device. Songs with their own setting keep it.'),
     ];
   };
 
@@ -610,7 +649,7 @@ async function printScreen(setlistId) {
   }
   const pages = bundle.items.map((item) => {
     const p = item.preferences ?? { transpose: 0, capo: 0 };
-    const opts = effectiveChordOptions(p.chords, settings.chordSystem);
+    const opts = effectiveChordOptions(p.chords, systemChords());
     const v = viewKeys(item.song.key, item.transpose + p.transpose, p.capo, p.spelling ?? null, INSTRUMENT_SHIFT[opts.instrument]);
     const facts = [v.soundingKey && `Key - ${v.soundingKey}`, p.capo ? `Capo ${p.capo}` : null,
       item.song.time && `Time - ${item.song.time}`, item.song.tempo && `${item.song.tempo} BPM`].filter(Boolean);
@@ -934,6 +973,28 @@ function usersScreen() {
   loadInvites();
 }
 
+/** Account setting: the instrument this player reads for. Charts show in that instrument's written key. */
+function instrumentPicker() {
+  const box = h('section', { class: 'instrument-picker' });
+  const draw = () => box.replaceChildren(
+    h('h2', {}, 'My instrument'),
+    h('p', { class: 'hint small' }, 'Chords are shown in the key your instrument reads, on every device. A song can still have its own setting.'),
+    h('div', { class: 'choice-list', role: 'radiogroup', 'aria-label': 'My instrument' },
+      Object.entries(INSTRUMENT_EXAMPLES).map(([k, text]) => {
+        const on = (me.instrument ?? 'OFF') === k;
+        return h('button', { type: 'button', role: 'radio', class: `choice${on ? ' on' : ''}`, 'aria-checked': String(on),
+          onclick: async () => {
+            if (on) return;
+            const pending = setMyInstrument(k);
+            draw();
+            try { await pending; toast('Instrument saved'); } catch { /* toast shown */ }
+            draw();
+          } }, text);
+      })));
+  draw();
+  return box;
+}
+
 function accountScreen() {
   keepAwake(false);
   const form = h('form', { class: 'add-user' },
@@ -957,6 +1018,7 @@ function accountScreen() {
       h('h1', {}, 'Account')),
     h('main', { class: 'users' },
       h('p', {}, `Signed in as ${me.displayName} (@${me.username}), ${me.role === 'LEADER' ? 'leader' : 'member'}.`),
+      instrumentPicker(),
       h('a', { class: 'btn', href: '#/colours' }, 'Colours…'),
       form));
 }
@@ -1223,5 +1285,5 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('/sw.js').catch(() => { /* offline shell unavailable; localStorage copies still work */ });
 }
 currentUser()
-  .then((user) => { me = user; route(); flushPendingPreferences(); })
+  .then((user) => { me = user; adoptDeviceInstrument(); route(); flushPendingPreferences(); })
   .catch((e) => toast(errorText(e), true));
