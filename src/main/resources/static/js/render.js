@@ -1,5 +1,6 @@
 // Renders a parsed ChordSheet (from the API) into DOM nodes. Uses textContent only: no HTML injection.
 import { displayChord } from './chords.js';
+import { staveStrip } from './stave.js';
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -12,8 +13,9 @@ const el = (tag, className, text) => {
  * `chords` controls how each chord is shown: { shift, useFlats, style, split, key } (see chords.js).
  * `position` is 'ABOVE' (chords over the lyrics) or 'INLINE' (chords within the line).
  * `header` (optional) is a node placed before the first section, such as the title block.
+ * `stave` (optional: TREBLE, BASS or PIANO) also draws each line's chords as notes on a stave above it.
  */
-export function renderSheet(sheet, { position = 'ABOVE', header = null, ...chords } = {}) {
+export function renderSheet(sheet, { position = 'ABOVE', header = null, stave = null, ...chords } = {}) {
   const root = el('div', `sheet${position === 'INLINE' ? ' chords-inline' : ''}`);
   if (header) root.append(header);
   const body = el('div', 'sheet-body');
@@ -22,7 +24,15 @@ export function renderSheet(sheet, { position = 'ABOVE', header = null, ...chord
   for (const section of sheet.sections) {
     const block = el('section', `section section-${section.type.toLowerCase().replace('_', '-')}`);
     if (section.label) block.append(el('h3', 'section-label', section.label));
-    for (const line of section.lines) block.append(renderLine(line, show));
+    for (const line of section.lines) {
+      const chordNames = line.kind === 'LYRICS' ? line.segments.filter((x) => x.chord).map((x) => show(x.chord)) : [];
+      if (stave && chordNames.length) {
+        const row = el('div', 'stave-row');
+        row.append(staveStrip(chordNames, stave));
+        block.append(row);
+      }
+      block.append(renderLine(line, show));
+    }
     body.append(block);
   }
   return root;
