@@ -1,5 +1,7 @@
 package com.onsongalt.web;
 
+import com.onsongalt.score.InvalidScoreException;
+import com.onsongalt.score.ScoreNotFoundException;
 import com.onsongalt.song.DuplicateSongException;
 import com.onsongalt.song.InvalidSongException;
 import com.onsongalt.song.SongNotFoundException;
@@ -39,6 +41,16 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(InvalidSongException.class)
     ProblemDetail invalid(InvalidSongException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
+    }
+
+    @ExceptionHandler(ScoreNotFoundException.class)
+    ProblemDetail scoreNotFound(ScoreNotFoundException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    @ExceptionHandler(InvalidScoreException.class)
+    ProblemDetail invalidScore(InvalidScoreException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
     }
 

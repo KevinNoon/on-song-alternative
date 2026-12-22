@@ -17,6 +17,16 @@ Android devices just open it in the browser. No app store or sideloading needed.
 - **Step 4 (done):** Docker Compose deployment (app + Postgres + Caddy HTTPS), invite links, backups, CI.
   See **[DEPLOY.md](DEPLOY.md)**.
 
+### Piano scores
+
+A leader adds a score from the song's settings (**Piano score…**). Everyone then gets a **Chords / Piano score** switch
+on that song, and both show the same key: the setlist's band key, your own key change and your instrument all apply.
+
+- **MusicXML** (`.musicxml`, `.xml`, `.mxl`) is redrawn in any key, so one file is enough.
+- **PDF** is a fixed picture. Add one copy per key, and the song shows the matching one. If there isn't one, it says so.
+
+A capo changes the chord shapes only, not the score. Opening a setlist saves its scores for offline use (HTTPS only).
+
 ### Foot pedals
 
 Most Bluetooth page turners act as a keyboard. **Left/Right** change song. **Down/PageDown/Space** scroll a page,
@@ -70,6 +80,8 @@ same title and artist) or `FAILED`.
 | POST / PUT / DELETE | `/api/songs[/{id}]` with body `{"source": "<ChordPro>"}` | leader |
 | POST | `/api/songs/import` (multipart `files`) | leader |
 | GET / PUT | `/api/songs/{id}/preferences` (`transpose`, `capo`, `notes`) | everyone (own settings) |
+| GET | `/api/songs/{id}/scores[/{scoreId}]` (list / the file) | everyone |
+| POST / DELETE | `/api/songs/{id}/scores[/{scoreId}]` (multipart `file`, plus `key` for a PDF) | leader |
 | GET | `/api/setlists`, `/api/setlists/{id}`, `/api/setlists/{id}/offline` | everyone |
 | POST / PUT / DELETE | `/api/setlists[/{id}]` | leader |
 | GET / POST / DELETE | `/api/invites[/{id}]` | leader |

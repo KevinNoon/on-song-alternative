@@ -2,6 +2,8 @@ package com.onsongalt.web;
 
 import com.onsongalt.preference.Preferences;
 import com.onsongalt.preference.SongPreferenceService;
+import com.onsongalt.score.ScoreService;
+import com.onsongalt.score.ScoreSummary;
 import com.onsongalt.setlist.Setlist;
 import com.onsongalt.setlist.Setlist.ItemSpec;
 import com.onsongalt.setlist.SetlistItem;
@@ -47,13 +49,15 @@ class SetlistController {
     private final SongService songService;
     private final SongRepository songRepository;
     private final SongPreferenceService preferenceService;
+    private final ScoreService scoreService;
 
     SetlistController(SetlistService setlistService, SongService songService, SongRepository songRepository,
-                      SongPreferenceService preferenceService) {
+                      SongPreferenceService preferenceService, ScoreService scoreService) {
         this.setlistService = setlistService;
         this.songService = songService;
         this.songRepository = songRepository;
         this.preferenceService = preferenceService;
+        this.scoreService = scoreService;
     }
 
     record ItemRequest(@NotNull Long songId, @Min(-11) @Max(11) int transpose, @Size(max = 1000) String notes) {
@@ -105,11 +109,12 @@ class SetlistController {
         Setlist setlist = setlistService.get(id);
         Map<Long, Song> songs = songsFor(setlist);
         Map<Long, Preferences> prefs = preferenceService.getAll(principal.getName(), songs.keySet());
+        Map<Long, List<ScoreSummary>> scores = scoreService.list(songs.keySet());
         List<OfflineItem> items = setlist.getItems().stream()
                 .filter(i -> songs.containsKey(i.getSongId()))
                 .map(i -> {
                     Song song = songs.get(i.getSongId());
-                    return new OfflineItem(SongDetail.of(song, songService.parse(song)), i.getTranspose(), i.getNotes(),
+                    return new OfflineItem(SongDetail.of(song, songService.parse(song), scores.getOrDefault(song.getId(), List.of())), i.getTranspose(), i.getNotes(),
                             prefs.getOrDefault(song.getId(), Preferences.defaultsFor(song)));
                 })
                 .toList();

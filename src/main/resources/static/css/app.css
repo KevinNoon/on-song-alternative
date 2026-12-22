@@ -501,3 +501,18 @@ input[type=search] { padding-left: 2.4rem; background-repeat: no-repeat; backgro
 .stave .accidental { fill: currentColor; font-size: 15px; font-family: "Noto Music", "DejaVu Sans", serif; }
 .stave .stave-chord { fill: var(--chord); font-weight: 700; font-size: 12px; font-family: Verdana, "DejaVu Sans", sans-serif; }
 .hide-chords .stave-row { display: none; }
+
+/* ---------- piano score ---------- */
+.view-switch { display: flex; justify-content: center; margin-bottom: 1rem; }
+.view-switch .segmented { min-width: 15rem; }
+.score-host { font-size: var(--sheet-font); }
+.score-pages { display: grid; gap: 1rem; }
+.score-pages > * { display: block; width: 100%; height: auto; }
+.dark .score-pages > * { filter: invert(1); }
+.score-message { color: var(--muted); text-align: center; font-size: 1rem; }
+.score-notice { font-size: 1rem; background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: 6px; padding: .6rem .8rem; margin: 0 0 1rem; }
+.scores { display: grid; gap: 1rem; justify-items: start; }
+.scores .user-list { width: 100%; }
+.scores label { display: grid; gap: .3rem; font-weight: 600; }
+.view-switch[hidden], .song-top .icon-btn[hidden] { display: none; }
+.scores label[hidden] { display: none; }

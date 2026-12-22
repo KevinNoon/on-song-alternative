@@ -8,3 +8,5 @@ deploy/Caddyfile text eol=lf
 .env.example text eol=lf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+# Third-party files stay byte for byte as published.
+src/main/resources/static/vendor/** -text linguist-vendored

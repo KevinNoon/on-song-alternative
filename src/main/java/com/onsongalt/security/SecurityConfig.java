@@ -22,7 +22,7 @@ public class SecurityConfig {
         http
                 .authorizeHttpRequests(auth -> auth
                         // The app shell holds no data; it is public so the service worker can cache it.
-                        .requestMatchers("/", "/index.html", "/login.html", "/invite.html", "/api/public/**", "/css/**", "/js/**", "/fonts/**", "/icons/**",
+                        .requestMatchers("/", "/index.html", "/login.html", "/invite.html", "/api/public/**", "/css/**", "/js/**", "/fonts/**", "/vendor/**", "/icons/**",
                                 "/manifest.webmanifest", "/sw.js", "/api/csrf", "/actuator/health", "/error").permitAll()
                         .requestMatchers("/api/songs/*/preferences", "/api/songs/*/annotations").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/songs/**").authenticated()

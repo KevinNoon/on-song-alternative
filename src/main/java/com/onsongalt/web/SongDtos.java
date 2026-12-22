@@ -1,6 +1,7 @@
 package com.onsongalt.web;
 
 import com.onsongalt.chordpro.ChordSheet;
+import com.onsongalt.score.ScoreSummary;
 import com.onsongalt.song.Song;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -27,11 +28,11 @@ public final class SongDtos {
 
     public record SongDetail(long id, String title, String artist, String key, Integer tempo, String time,
                              Integer capo, String ccliNumber, String copyright, String source,
-                             ChordSheet sheet, long version, Instant updatedAt) {
-        public static SongDetail of(Song s, ChordSheet sheet) {
+                             ChordSheet sheet, List<ScoreSummary> scores, long version, Instant updatedAt) {
+        public static SongDetail of(Song s, ChordSheet sheet, List<ScoreSummary> scores) {
             return new SongDetail(s.getId(), s.getTitle(), s.getArtist(), s.getKey(), s.getTempo(),
                     s.getTimeSignature(), s.getCapo(), s.getCcliNumber(), s.getCopyright(), s.getSource(),
-                    sheet, s.getVersion(), s.getUpdatedAt());
+                    sheet, scores, s.getVersion(), s.getUpdatedAt());
         }
     }
 

@@ -3,6 +3,8 @@ import { renderSheet } from './render.js';
 import { keyChoices, transposeKey, viewKeys } from './transpose.js';
 import { effectiveChordOptions, INSTRUMENT_SHIFT } from './chords.js';
 import { AnnotationLayer, parseDrawing, PEN_COLOURS } from './annotate.js';
+import { chooseScore, keyFromFileName } from './score.js';
+import { saveScoresOffline, scoreUrl, ScoreView } from './scoreview.js';
 import { debounce, errorText, formatDate, h, toast } from './ui.js';
 import {
   clearOfflineData, currentUser, flushPendingPreferences, loadSetlistBundle, rememberUser, savePreferences, savedSetlist,
@@ -293,6 +295,11 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
   const annotHost = h('div', { class: 'annot-host' }, sheetHost);
   const layer = new AnnotationLayer(annotHost);
   api.annotations(id).then((a) => { if (a?.data) layer.load(parseDrawing(a.data)); }).catch(() => { /* offline: no marks */ });
+  const scoreView = new ScoreView();
+  const scoreNotice = h('p', { class: 'score-notice', role: 'status', hidden: true });
+  const scoreHost = h('div', { class: 'score-host' }, scoreNotice, scoreView.element);
+  const viewSwitch = h('div', { class: 'view-switch' });
+  const showsScore = () => Boolean(song.scores?.length) && settings.view === 'SCORE';
   const notesView = h('div', { class: 'notes-view' });
   const titleButton = h('button', { class: 'title-button', type: 'button', 'aria-haspopup': 'dialog',
     onclick: () => togglePanel('chords') });
@@ -315,13 +322,13 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
     return { opts, ...viewKeys(song.key, bandTranspose + prefs.transpose, prefs.capo, prefs.spelling ?? null, INSTRUMENT_SHIFT[opts.instrument]) };
   };
 
-  const titleBlock = (v) => {
+  const titleBlock = (v, { capo = true } = {}) => {
     const total = bandTranspose + prefs.transpose;
     const keyText = v.readKey ?? (total ? signed(total) : null);
     const facts = [
       keyText && `Key - ${keyText}`,
       v.opts.instrument !== 'OFF' && v.soundingKey ? `${instrumentName(v.opts.instrument)} instrument, concert ${v.soundingKey}` : null,
-      prefs.capo ? `Capo ${prefs.capo}${v.shapeKey ? ` (${v.shapeKey} shapes)` : ''}` : null,
+      capo && prefs.capo ? `Capo ${prefs.capo}${v.shapeKey ? ` (${v.shapeKey} shapes)` : ''}` : null,
       song.time && `Time - ${song.time}`,
       song.tempo && `${song.tempo} BPM`,
     ].filter(Boolean);
@@ -331,8 +338,33 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
       facts.length ? h('div', { class: 'facts' }, facts.join(' | ')) : null);
   };
 
+  /** The piano score, in the same key as the chart. A capo changes guitar shapes only, so it doesn't move the score. */
+  const drawScore = (v) => {
+    const shift = bandTranspose + prefs.transpose + INSTRUMENT_SHIFT[v.opts.instrument];
+    const { score, interval, wrongKey } = chooseScore(song.scores, v.readKey, { songKey: song.key, shift });
+    scoreNotice.hidden = !wrongKey;
+    scoreNotice.replaceChildren(...(wrongKey ? [
+      h('strong', {}, `This score is in ${score.key}, not ${v.readKey ?? 'the key you picked'}.`),
+      ` It's a PDF, which can't change key${isLeader() && !nav?.offline ? '. ' : '.'}`,
+      isLeader() && !nav?.offline ? h('a', { href: `#/scores/${id}` }, `Add a copy in ${v.readKey ?? 'this key'}`) : ''] : []));
+    scoreHost.querySelector('.title-block')?.remove();
+    scoreHost.prepend(titleBlock(v, { capo: false }));
+    scoreView.show({ url: scoreUrl(id, score.id), kind: score.kind, interval, fontSize: settings.fontSize });
+  };
+  const setView = (x) => { settings.view = x; saveSettings(); draw(); };
+
   const draw = () => {
     const v = view();
+    const score = showsScore();
+    annotHost.hidden = score;
+    scoreHost.hidden = !score;
+    penButton.hidden = score; // marks are placed on the chord chart
+    viewSwitch.hidden = !song.scores?.length;
+    viewSwitch.replaceChildren(h('div', { class: 'segmented small', role: 'group', 'aria-label': 'Show' },
+      [['CHART', 'Chords'], ['SCORE', 'Piano score']].map(([k, t]) =>
+        h('button', { type: 'button', class: (k === 'SCORE') === score ? 'on' : '', 'aria-pressed': String((k === 'SCORE') === score),
+          onclick: () => setView(k) }, t))));
+    if (score) drawScore(v);
     titleButton.replaceChildren(h('span', { class: 'title-text' }, song.title),
       v.readKey ? h('span', { class: 'title-key' }, ` [${v.readKey}]`) : null, h('span', { class: 'caret' }, ' ▾'));
     sheetHost.replaceChildren(renderSheet(song.sheet, {
@@ -411,9 +443,9 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
     h('div', { class: 'opt-row' },
       h('div', { class: 'opt-label' }, 'Text size'),
       h('div', { class: 'stepper' },
-        h('button', { type: 'button', 'aria-label': 'Smaller text', onclick: () => { settings.fontSize = Math.max(12, settings.fontSize - 2); saveSettings(); drawPanel(); } }, 'A−'),
+        h('button', { type: 'button', 'aria-label': 'Smaller text', onclick: () => { settings.fontSize = Math.max(12, settings.fontSize - 2); saveSettings(); draw(); } }, 'A−'),
         h('output', {}, `${settings.fontSize}`),
-        h('button', { type: 'button', 'aria-label': 'Larger text', onclick: () => { settings.fontSize = Math.min(48, settings.fontSize + 2); saveSettings(); drawPanel(); } }, 'A+'))),
+        h('button', { type: 'button', 'aria-label': 'Larger text', onclick: () => { settings.fontSize = Math.min(48, settings.fontSize + 2); saveSettings(); draw(); } }, 'A+'))),
     segmented('Columns', [['auto', 'Auto'], ['1', 'One'], ['2', 'Two']], settings.columns, (x) => { settings.columns = x; saveSettings(); drawPanel(); }),
     segmented('Chords', [[true, 'Show'], [false, 'Hide']], settings.chords, (x) => { settings.chords = x; saveSettings(); drawPanel(); }),
     segmented('Setlist at the side', [[false, 'Off'], [true, 'On']], Boolean(settings.sideSetlist), (x) => { settings.sideSetlist = x; saveSettings(); drawer.setOpen(false); drawer.refresh(); drawPanel(); }),
@@ -429,7 +461,8 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
     h('div', { class: 'opt-row' }, h('label', { class: 'opt-label' }, 'My notes'), notesBox),
     h('div', { class: 'panel-links' },
       h('a', { class: 'btn', href: '#/colours' }, 'Colours…'),
-      isLeader() && !nav?.offline ? h('a', { class: 'btn', href: `#/edit/${id}` }, 'Edit song') : null),
+      isLeader() && !nav?.offline ? h('a', { class: 'btn', href: `#/edit/${id}` }, 'Edit song') : null,
+      isLeader() && !nav?.offline ? h('a', { class: 'btn', href: `#/scores/${id}` }, 'Piano score…') : null),
   ];
 
   const drawPanel = () => {
@@ -447,6 +480,7 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
     if (open) drawPanel();
   };
 
+  const penButton = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Annotate', onclick: () => annotate.start() }, icon('pen'));
   const annotate = annotationMode({ id, title: () => titleButton.textContent.replace(' ▾', ''), layer });
 
   // ----- side drawer: the setlist (performance mode) or the library -----
@@ -460,8 +494,10 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
     onclick: (e) => { e.stopPropagation(); scroller ? stopScroll() : startScroll(scrollSpeed); } }, icon('play'));
 
   const main = h('main', { class: 'song', onclick: () => { if (scroller) stopScroll(); if (!panel.hidden) togglePanel(); } },
+    viewSwitch,
     notesView,
     annotHost,
+    scoreHost,
     song.copyright || song.ccliNumber
       ? h('footer', { class: 'credits' }, [song.copyright, song.ccliNumber && `CCLI Song # ${song.ccliNumber}`]
         .filter(Boolean).join(' · '))
@@ -479,7 +515,7 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
           nav?.position ? h('div', { class: 'position' }, nav.position) : null),
         nav?.offline ? h('span', { class: 'badge', title: 'Showing the copy saved on this device' }, 'Offline') : null,
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Song settings', onclick: () => togglePanel('display') }, icon('sliders')),
-        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Annotate', onclick: () => annotate.start() }, icon('pen'))),
+        penButton),
       annotate.bar,
       main,
       panel,
@@ -872,7 +908,8 @@ function importScreen() {
       h('ul', { class: 'hint' },
         h('li', {}, 'SongSelect: download each song\'s ChordPro file (or lyrics .txt).'),
         h('li', {}, 'Chord sheets with chords on the line above the lyrics: .txt or PDF. A PDF can hold many songs; '
-          + 'you\'ll see each song first so you can check the titles before importing.')),
+          + 'you\'ll see each song first so you can check the titles before importing.'),
+        h('li', {}, 'Piano scores are added to a song once it\'s here: open the song, then Settings › Piano score.')),
       input, button, previewHost, results));
 }
 
@@ -915,6 +952,77 @@ async function pdfPreview(file, showResults) {
   });
   wrap.append(h('ol', { class: 'pdf-songs' }, rows.map((r) => r.row)), go);
   return wrap;
+}
+
+const SCORE_KEYS = ['C', 'C#', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const SCORE_MINOR_KEYS = ['Cm', 'C#m', 'Dm', 'D#m', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'];
+
+/** Leaders add and remove a song's piano scores: one MusicXML file for every key, or a PDF per key. */
+async function scoresScreen(id) {
+  keepAwake(false);
+  if (!isLeader()) { location.hash = `#/song/${id}`; return; }
+  let song;
+  try { song = await api.song(id); } catch (e) { toast(errorText(e), true); location.hash = '#/'; return; }
+
+  const list = h('ul', { class: 'user-list' });
+  // No `accept` filter, for the same reason as the song import: iPadOS greys out .musicxml and .mxl.
+  const input = h('input', { type: 'file', 'aria-label': 'Score file' });
+  const keySelect = h('select', {}, h('option', { value: '' }, 'Choose the key'),
+    (song.key && /^[A-G][#b]?m(?!aj)/.test(song.key) ? SCORE_MINOR_KEYS : SCORE_KEYS).map((k) => h('option', { value: k }, k)));
+  const keyRow = h('label', { hidden: true }, 'Key this PDF is printed in', keySelect);
+  const button = h('button', { class: 'btn primary', type: 'button', disabled: true }, 'Add score');
+  const isPdf = () => input.files[0]?.name.toLowerCase().endsWith('.pdf');
+  const ready = () => { button.disabled = !input.files.length || (isPdf() && !keySelect.value); };
+  input.addEventListener('change', () => {
+    keyRow.hidden = !isPdf();
+    keySelect.value = isPdf() ? keyFromFileName(input.files[0].name) ?? '' : '';
+    if (keySelect.selectedIndex < 0) keySelect.value = '';
+    ready();
+  });
+  keySelect.addEventListener('change', ready);
+
+  const refresh = async () => {
+    performance$ = null; // a setlist opened earlier holds the old list
+    song = await api.song(id);
+    drawList();
+  };
+  const drawList = () => list.replaceChildren(...(song.scores.length ? song.scores.map((s) => h('li', {},
+    h('div', { class: 'who' }, h('strong', {}, s.kind === 'PDF' ? `PDF in ${s.key}` : 'MusicXML, any key'), ' ',
+      h('span', { class: 'meta' }, s.fileName)),
+    h('button', { class: 'btn danger', type: 'button', onclick: async () => {
+      if (!confirm(`Remove "${s.fileName}" for everyone?`)) return;
+      try { await api.deleteScore(id, s.id); await refresh(); toast('Removed'); } catch (e) { toast(errorText(e), true); }
+    } }, 'Remove')))
+    : [h('li', { class: 'empty' }, 'No piano score yet.')]));
+
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.textContent = 'Adding…';
+    try {
+      await api.addScore(id, input.files[0], isPdf() ? keySelect.value : null);
+      input.value = '';
+      keyRow.hidden = true;
+      await refresh();
+      toast('Piano score added');
+    } catch (e) {
+      toast(errorText(e), true);
+    } finally {
+      button.textContent = 'Add score';
+      ready();
+    }
+  });
+
+  drawList();
+  app.replaceChildren(
+    h('header', { class: 'topbar' },
+      h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Back',
+        onclick: () => (history.length > 1 ? history.back() : (location.hash = `#/song/${id}`)) }, '‹'),
+      h('h1', {}, `Piano score: ${song.title}`)),
+    h('main', { class: 'users scores' },
+      h('ul', { class: 'hint' },
+        h('li', {}, h('strong', {}, 'MusicXML'), ' (.musicxml, .mxl) changes key with the chords. Add it once.'),
+        h('li', {}, h('strong', {}, 'PDF'), " can't be moved to another key, so add a copy for each key you play. The song shows the one that matches.")),
+      list, input, keyRow, button));
 }
 
 function usersScreen() {
@@ -1165,6 +1273,13 @@ async function setlistScreen(id) {
     ? `Offline: showing the copy saved on this device${bundle.savedAt ? ` (${new Date(bundle.savedAt).toLocaleString()})` : ''}`
     : saved ? 'Saved on this device for offline use' : 'Could not save an offline copy (storage full)';
 
+  const statusLine = h('p', { class: `offline-status${offline ? ' is-offline' : ''}` }, status);
+  if (!offline) {
+    saveScoresOffline(bundle.items.map((item) => item.song)).then((ok) => {
+      if (!ok) statusLine.textContent = `${status}, except some piano scores`;
+    });
+  }
+
   app.replaceChildren(
     h('header', { class: 'topbar' },
       h('a', { class: 'btn icon', href: '#/setlists', 'aria-label': 'Back to setlists' }, '‹'),
@@ -1173,7 +1288,7 @@ async function setlistScreen(id) {
         isLeader() && !offline && h('a', { class: 'btn', href: `#/setlist-edit/${id}` }, 'Edit'),
         bundle.items.length > 0 && h('a', { class: 'btn primary', href: `#/play/${id}/0` }, 'Start'))),
     h('main', { class: 'library' },
-      h('p', { class: `offline-status${offline ? ' is-offline' : ''}` }, status),
+      statusLine,
       instrumentSelect(),
       bundle.notes ? h('div', { class: 'notes-view' }, bundle.notes) : null,
       h('ol', { class: 'song-list setlist-items' }, bundle.items.map((item, i) => {
@@ -1305,6 +1420,7 @@ async function route() {
     case 'song': return songScreen(Number(id));
     case 'edit': return editScreen(Number(id));
     case 'new': return editScreen(null);
+    case 'scores': return scoresScreen(Number(id));
     case 'import': return importScreen();
     case 'users': return usersScreen();
     case 'account': return accountScreen();

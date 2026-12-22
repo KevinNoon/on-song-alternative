@@ -81,6 +81,13 @@ export const api = {
   importSources: (sources) => request('POST', '/api/songs/import/batch', { sources }),
   preferences: (id) => request('GET', `/api/songs/${id}/preferences`),
   savePreferences: (id, prefs) => request('PUT', `/api/songs/${id}/preferences`, prefs),
+  addScore: (id, file, key) => {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    if (key) form.append('key', key);
+    return request('POST', `/api/songs/${id}/scores`, form);
+  },
+  deleteScore: (id, scoreId) => request('DELETE', `/api/songs/${id}/scores/${scoreId}`),
   annotations: (id) => request('GET', `/api/songs/${id}/annotations`),
   saveAnnotations: (id, data) => request('PUT', `/api/songs/${id}/annotations`, { data }),
   deleteAnnotations: (id) => request('DELETE', `/api/songs/${id}/annotations`),
