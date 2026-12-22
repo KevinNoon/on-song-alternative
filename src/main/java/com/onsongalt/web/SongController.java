@@ -2,6 +2,7 @@ package com.onsongalt.web;
 
 import com.onsongalt.importer.ImportResult;
 import com.onsongalt.importer.SongImportService;
+import com.onsongalt.score.ScoreService;
 import com.onsongalt.song.Song;
 import com.onsongalt.song.SongService;
 import com.onsongalt.web.SongDtos.PageResponse;
@@ -42,12 +43,14 @@ class SongController {
     private final SongService songService;
     private final SongImportService importService;
     private final com.onsongalt.importer.pdf.PdfImportService pdfImportService;
+    private final ScoreService scoreService;
 
     SongController(SongService songService, SongImportService importService,
-                   com.onsongalt.importer.pdf.PdfImportService pdfImportService) {
+                   com.onsongalt.importer.pdf.PdfImportService pdfImportService, ScoreService scoreService) {
         this.songService = songService;
         this.importService = importService;
         this.pdfImportService = pdfImportService;
+        this.scoreService = scoreService;
     }
 
     record BatchImportRequest(@NotNull @Size(min = 1, max = 300) List<@NotBlank @Size(max = 200_000) String> sources) {
@@ -81,20 +84,24 @@ class SongController {
     @GetMapping("/{id}")
     SongDetail get(@PathVariable long id) {
         Song song = songService.get(id);
-        return SongDetail.of(song, songService.parse(song));
+        return detail(song);
     }
 
     @PostMapping
     ResponseEntity<SongDetail> create(@Valid @RequestBody SongRequest request, Principal principal) {
         Song song = songService.create(request.source(), null, principal.getName());
         return ResponseEntity.created(URI.create("/api/songs/" + song.getId()))
-                .body(SongDetail.of(song, songService.parse(song)));
+                .body(detail(song));
     }
 
     @PutMapping("/{id}")
     SongDetail update(@PathVariable long id, @Valid @RequestBody SongRequest request) {
         Song song = songService.update(id, request.source());
-        return SongDetail.of(song, songService.parse(song));
+        return detail(song);
+    }
+
+    private SongDetail detail(Song song) {
+        return SongDetail.of(song, songService.parse(song), scoreService.list(song.getId()));
     }
 
     @DeleteMapping("/{id}")
