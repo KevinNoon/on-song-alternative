@@ -73,3 +73,15 @@ test('spelling forces sharps or flats for the key and the chords', async () => {
   const capo = viewKeys('C', 6, 2, 'FLATS');
   assert.deepEqual([capo.soundingKey, capo.shapeKey], ['Gb', 'E']);
 });
+
+test('with a transposing instrument the key is named as the player reads it', () => {
+  const bb = viewKeys('F', 0, 0, null, 2);
+  assert.deepEqual([bb.readKey, bb.soundingKey, bb.shapeKey], ['G', 'F', 'G']);
+  // The spelling picked in the key picker applies to the instrument's key: Eb alto reading C# or Db for a concert E.
+  const sharp = viewKeys('C', 4, 0, 'SHARPS', 9);
+  assert.deepEqual([sharp.readKey, sharp.soundingKey, sharp.useFlats], ['C#', 'E', false]);
+  const flat = viewKeys('C', 4, 0, 'FLATS', 9);
+  assert.deepEqual([flat.readKey, flat.useFlats], ['Db', true]);
+  // With a capo too, shapes go down by the capo from the instrument's key.
+  assert.equal(viewKeys('F', 0, 2, null, 2).shapeKey, 'F');
+});

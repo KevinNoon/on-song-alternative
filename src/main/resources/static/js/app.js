@@ -141,7 +141,7 @@ async function libraryScreen(query = sessionStorage.getItem('chordbook.q') || ''
         h('li', {}, h('a', { href: `#/song/${s.id}` },
           h('span', { class: 'title' }, s.title),
           h('span', { class: 'meta' }, s.artist || '\u00a0'),
-          s.key && h('span', { class: 'pill', title: `Key ${s.key}` }, s.key))))
+          s.key && h('span', { class: 'pill', title: `Key ${myKey(s.key)}` }, myKey(s.key)))))
         : [h('li', { class: 'empty' }, q ? 'No songs match.' : 'No songs yet.')]));
     } catch (e) {
       toast(errorText(e), true);
@@ -222,6 +222,10 @@ const INSTRUMENT_EXAMPLES = {
   F: 'F: French horn, cor anglais',
   G: 'G: alto flute',
 };
+
+const instrumentName = (k) => INSTRUMENTS.find(([x]) => x === k)?.[1] ?? k;
+/** A key as the signed-in player reads it on their instrument (Account › My instrument). */
+const myKey = (key, transpose = 0) => transposeKey(key, transpose + (INSTRUMENT_SHIFT[me?.instrument] ?? 0));
 
 /** The player's own chord defaults: their instrument (kept on the server, so it follows them) plus this device's other choices. */
 const systemChords = () => ({ ...settings.chordSystem, instrument: me?.instrument ?? 'OFF' });
@@ -312,11 +316,11 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
 
   const titleBlock = (v) => {
     const total = bandTranspose + prefs.transpose;
-    const keyText = v.soundingKey ?? (total ? signed(total) : null);
+    const keyText = v.readKey ?? (total ? signed(total) : null);
     const facts = [
       keyText && `Key - ${keyText}`,
+      v.opts.instrument !== 'OFF' && v.soundingKey ? `${instrumentName(v.opts.instrument)} instrument, concert ${v.soundingKey}` : null,
       prefs.capo ? `Capo ${prefs.capo}${v.shapeKey ? ` (${v.shapeKey} shapes)` : ''}` : null,
-      v.opts.instrument !== 'OFF' && v.shapeKey ? `${INSTRUMENTS.find(([k]) => k === v.opts.instrument)[1]} instrument: ${v.shapeKey}` : null,
       song.time && `Time - ${song.time}`,
       song.tempo && `${song.tempo} BPM`,
     ].filter(Boolean);
@@ -329,7 +333,7 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
   const draw = () => {
     const v = view();
     titleButton.replaceChildren(h('span', { class: 'title-text' }, song.title),
-      v.soundingKey ? h('span', { class: 'title-key' }, ` [${v.soundingKey}]`) : null, h('span', { class: 'caret' }, ' ▾'));
+      v.readKey ? h('span', { class: 'title-key' }, ` [${v.readKey}]`) : null, h('span', { class: 'caret' }, ' ▾'));
     sheetHost.replaceChildren(renderSheet(song.sheet, {
       header: titleBlock(v), position: v.opts.position,
       shift: v.shapeShift, useFlats: v.useFlats, style: v.opts.style, split: v.opts.split, key: v.shapeKey,
@@ -360,15 +364,16 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
   // ----- settings panel: Chords and Display tabs -----
   const chordsTab = () => {
     const v = view();
-    const original = transposeKey(song.key, bandTranspose);
-    const current = viewKeys(song.key, bandTranspose + prefs.transpose, 0, prefs.spelling ?? null).soundingKey;
+    const shift = INSTRUMENT_SHIFT[v.opts.instrument];
+    const original = transposeKey(song.key, bandTranspose + shift);
+    const current = viewKeys(song.key, bandTranspose + prefs.transpose, 0, prefs.spelling ?? null, shift).readKey;
     const isCurrent = (c) => c.transpose === prefs.transpose && (!current || c.key === current);
     const shown = scope() === 'SYSTEM' ? effectiveChordOptions(null, systemChords()) : v.opts;
     const songHasOwn = Object.values(prefs.chords ?? {}).some((x) => x != null);
     return [
       h('div', { class: 'opt-row' },
         h('div', { class: 'opt-label' }, 'Key', original ? h('span', { class: 'muted' }, ` · original ${original}`) : null),
-        h('div', { class: 'key-grid compact' }, keyChoices(song.key, bandTranspose).map((group) =>
+        h('div', { class: 'key-grid compact' }, keyChoices(song.key, bandTranspose + shift).map((group) =>
           h('div', { class: `key-cell${group.length > 1 ? ' pair' : ''}` }, group.map((c) =>
             h('button', { type: 'button', class: `key-choice${isCurrent(c) ? ' current' : ''}`, 'aria-pressed': String(isCurrent(c)),
               onclick: () => change({ transpose: c.transpose, spelling: c.spelling }) }, c.key)))))),
@@ -582,7 +587,7 @@ function songDrawer({ song, nav, onInstrument }) {
   const drawSet = () => {
     const items = reordering ?? set.bundle.items;
     list.replaceChildren(...items.map((item, i) => {
-      const key = transposeKey(item.song.key, item.transpose);
+      const key = myKey(item.song.key, item.transpose);
       if (!reordering) return songRow(item.song.title, key, `#/play/${set.id}/${i}`, i === set.index);
       const move = (d) => {
         const j = i + d;
@@ -643,7 +648,7 @@ function songDrawer({ song, nav, onInstrument }) {
     const load = async () => {
       try {
         const page = await api.searchSongs(search.value.trim());
-        list.replaceChildren(...page.items.map((s) => songRow(s.title, s.key, `#/song/${s.id}`, s.id === song.id)));
+        list.replaceChildren(...page.items.map((s) => songRow(s.title, myKey(s.key), `#/song/${s.id}`, s.id === song.id)));
       } catch { list.replaceChildren(h('li', { class: 'empty' }, 'Songs are not available offline.')); }
     };
     search.addEventListener('input', debounce(load, 200));
@@ -697,7 +702,7 @@ async function printScreen(setlistId) {
     const p = item.preferences ?? { transpose: 0, capo: 0 };
     const opts = effectiveChordOptions(p.chords, systemChords());
     const v = viewKeys(item.song.key, item.transpose + p.transpose, p.capo, p.spelling ?? null, INSTRUMENT_SHIFT[opts.instrument]);
-    const facts = [v.soundingKey && `Key - ${v.soundingKey}`, p.capo ? `Capo ${p.capo}` : null,
+    const facts = [v.readKey && `Key - ${v.readKey}`, p.capo ? `Capo ${p.capo}` : null,
       item.song.time && `Time - ${item.song.time}`, item.song.tempo && `${item.song.tempo} BPM`].filter(Boolean);
     return h('article', { class: 'print-song' },
       renderSheet(item.song.sheet, {
@@ -716,7 +721,7 @@ async function printScreen(setlistId) {
     h('main', { class: 'song print-view' },
       h('section', { class: 'print-cover' }, h('h1', {}, bundle.name), h('p', {}, formatDate(bundle.eventDate)),
         h('ol', {}, bundle.items.map((item) => {
-          const key = transposeKey(item.song.key, item.transpose);
+          const key = myKey(item.song.key, item.transpose);
           return h('li', {}, item.song.title, key ? h('strong', {}, ` [${key}]`) : null);
         }))),
       ...pages));
@@ -1169,7 +1174,7 @@ async function setlistScreen(id) {
       instrumentSelect(),
       bundle.notes ? h('div', { class: 'notes-view' }, bundle.notes) : null,
       h('ol', { class: 'song-list setlist-items' }, bundle.items.map((item, i) => {
-        const key = transposeKey(item.song.key, item.transpose);
+        const key = myKey(item.song.key, item.transpose);
         return h('li', {}, h('a', { href: `#/play/${id}/${i}` },
           h('span', { class: 'title' }, item.song.title),
           h('span', { class: 'meta' }, [key && `Key ${key}${item.transpose ? ' (band key)' : ''}`, item.notes]

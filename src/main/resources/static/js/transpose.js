@@ -62,14 +62,17 @@ export function spellKey(key, semitones, spelling) {
  * What to show for a song given personal settings.
  * Sounding key is transposed by `transpose`; chord shapes are additionally shifted down by the capo and up by
  * `instrumentShift` (semitones a transposing instrument reads above concert pitch, e.g. 2 for Bb).
- * `spelling` ('SHARPS' / 'FLATS', or null for automatic) chooses between names such as C# and Db.
+ * `readKey` is the key the player reads in: the sounding key written for their instrument (before any capo).
+ * `spelling` ('SHARPS' / 'FLATS', or null for automatic) chooses between names such as C# and Db for the key
+ * the player picked, which is `readKey`; with an instrument the concert `soundingKey` uses the usual name.
  */
 export function viewKeys(writtenKey, transpose, capo, spelling = null, instrumentShift = 0) {
-  const soundingKey = spellKey(writtenKey, transpose, spelling);
+  const readKey = spellKey(writtenKey, transpose + instrumentShift, spelling);
+  const soundingKey = instrumentShift ? transposeKey(writtenKey, transpose) : readKey;
   const shapeShift = transpose - capo + instrumentShift;
-  const shapeKey = capo || instrumentShift ? transposeKey(writtenKey, shapeShift) : soundingKey;
-  const useFlats = !capo && !instrumentShift && spelling ? spelling === 'FLATS' : prefersFlats(shapeKey);
-  return { soundingKey, shapeKey, shapeShift, useFlats };
+  const shapeKey = capo ? transposeKey(writtenKey, shapeShift) : readKey;
+  const useFlats = !capo && spelling ? spelling === 'FLATS' : prefersFlats(shapeKey);
+  return { soundingKey, readKey, shapeKey, shapeShift, useFlats };
 }
 
 const BLACK_KEYS = new Set([1, 3, 6, 8, 10]);
