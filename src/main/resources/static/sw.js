@@ -1,11 +1,12 @@
 // Service worker: lets the app open with no network once it has been loaded.
 // Needs HTTPS (or localhost); on plain http the app still keeps setlists in localStorage.
-const VERSION = 'v5.5'; // bump whenever shell files change so devices pick up the new version
+const VERSION = 'v5.6'; // bump whenever shell files change so devices pick up the new version
 const SHELL_CACHE = `chordbook-shell-${VERSION}`;
 const API_CACHE = 'chordbook-api'; // per-user data; cleared on sign-out
 const SHELL = [
   '/', '/index.html', '/login.html', '/invite.html', '/manifest.webmanifest', '/icons/icon.svg', '/css/app.css',
-  '/js/app.js', '/js/api.js', '/js/ui.js', '/js/render.js', '/js/transpose.js', '/js/chords.js', '/js/annotate.js', '/js/offline.js',
+  '/js/app.js', '/js/api.js', '/js/ui.js', '/js/render.js', '/js/transpose.js', '/js/chords.js', '/js/annotate.js', '/js/offline.js', '/js/stave.js',
+  '/fonts/noto-music.woff2',
 ];
 
 self.addEventListener('install', (event) => {

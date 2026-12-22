@@ -273,6 +273,7 @@ function adoptDeviceInstrument() {
 }
 const POSITIONS = [['ABOVE', 'Above'], ['INLINE', 'Inline']];
 const STYLES = [['ALPHA', 'Alpha'], ['NUMERIC', 'Numeric'], ['ROMAN', 'Roman'], ['SOLFEGE', 'Solfège']];
+const STAVE_CHOICES = [['OFF', 'Off'], ['TREBLE', 'Treble'], ['BASS', 'Bass'], ['PIANO', 'Piano']];
 const SPLITS = [['BOTH', 'Both'], ['BASS_ONLY', 'Bass only'], ['CHORD_ONLY', 'Chord only']];
 
 /**
@@ -337,6 +338,7 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
     sheetHost.replaceChildren(renderSheet(song.sheet, {
       header: titleBlock(v), position: v.opts.position,
       shift: v.shapeShift, useFlats: v.useFlats, style: v.opts.style, split: v.opts.split, key: v.shapeKey,
+      stave: settings.stave && settings.stave !== 'OFF' ? settings.stave : null,
     }));
     notesView.textContent = [itemNotes, prefs.notes].filter(Boolean).join('\n');
     notesView.hidden = !itemNotes && !prefs.notes;
@@ -387,6 +389,7 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
       segmented('Position', POSITIONS, shown.position, (x) => setChordOption('position', x)),
       segmented('Style', STYLES, shown.style, (x) => setChordOption('style', x)),
       segmented('Split chord', SPLITS, shown.split, (x) => setChordOption('split', x)),
+      segmented('Stave', STAVE_CHOICES, settings.stave ?? 'OFF', (x) => { settings.stave = x; saveSettings(); draw(); }),
       h('div', { class: 'scope-row' },
         h('div', { class: 'segmented small', role: 'group', 'aria-label': 'Apply chord options to' },
           [['SONG', 'This song'], ['SYSTEM', 'All songs']].map(([k, t]) =>

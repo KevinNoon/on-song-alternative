@@ -490,3 +490,14 @@ input[type=search] { padding-left: 2.4rem; background-repeat: no-repeat; backgro
 .drawer-instrument { padding: .6rem 1rem 0; border-top: 1px solid var(--line); }
 .drawer-instrument .instrument-select { flex-direction: column; align-items: stretch; gap: .3rem; margin-bottom: 0; font-size: .85rem; }
 .drawer-instrument .instrument-select select { width: 100%; max-width: none; min-width: 0; box-sizing: border-box; }
+
+/* Chords on a stave (Chords › Stave). Noto Music (SIL OFL, fonts/OFL-noto-music.txt) supplies the clefs. */
+@font-face { font-family: "Noto Music"; src: url(/fonts/noto-music.woff2) format("woff2"); unicode-range: U+1D100-1D1FF; font-display: block; }
+.stave-row { overflow-x: auto; margin: .4em 0 .1em; break-inside: avoid; }
+.stave { display: block; color: var(--lyric, var(--fg)); }
+.stave .staff-line, .stave .ledger { stroke: currentColor; stroke-width: 1; opacity: .7; }
+.stave .notehead { fill: currentColor; }
+.stave .clef { fill: currentColor; font-family: "Noto Music", serif; }
+.stave .accidental { fill: currentColor; font-size: 15px; font-family: "Noto Music", "DejaVu Sans", serif; }
+.stave .stave-chord { fill: var(--chord); font-weight: 700; font-size: 12px; font-family: Verdana, "DejaVu Sans", sans-serif; }
+.hide-chords .stave-row { display: none; }
