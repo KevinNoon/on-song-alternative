@@ -86,6 +86,10 @@ input[type=search], input:not([type]), input[type=password], input[type=date], s
 .sheet .section { break-inside: avoid; }
 html[data-columns="2"] .sheet-body { column-count: 2; }
 @media (min-width: 740px) { html[data-columns="auto"] .sheet-body { column-count: 2; } }
+/* In the song view, "auto" follows the chart's own width, so a docked setlist drops it to one column when narrow. */
+.song-shell { container-type: inline-size; }
+html[data-columns="auto"] .song-shell .sheet-body { column-count: 1; }
+@container (min-width: 740px) { html[data-columns="auto"] .song-shell .sheet-body { column-count: 2; } }
 
 /* ---------- editor & import ---------- */
 .editor { min-height: 70vh; font: 15px/1.5 ui-monospace, Menlo, monospace; white-space: pre; }
@@ -470,3 +474,12 @@ input[type=search] { padding-left: 2.4rem; background-repeat: no-repeat; backgro
 .choice-list .choice { text-align: left; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px;
   background: var(--panel); color: var(--fg); font: inherit; cursor: pointer; }
 .choice-list .choice.on { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+/* Setlist docked at the side (Display > Setlist at the side) on tablets */
+@media (min-width: 700px) {
+  .side-setlist .drawer { transform: none; box-shadow: none; transition: none; }
+  .side-setlist .drawer-backdrop { display: none; }
+  .side-setlist .song-shell { margin-left: min(20rem, 40vw); }
+  .side-setlist .drawer { width: min(20rem, 40vw); }
+  .side-setlist .song-shell .float-nav { left: calc(50% + min(10rem, 20vw)); }
+}
+.annotating.side-setlist .drawer-list a { pointer-events: none; opacity: .6; }

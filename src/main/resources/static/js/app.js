@@ -33,6 +33,7 @@ function applySettings() {
   document.documentElement.style.setProperty('--sheet-font', `${settings.fontSize}px`);
   document.documentElement.classList.toggle('hide-chords', !settings.chords);
   document.documentElement.dataset.columns = settings.columns;
+  document.documentElement.classList.toggle('side-setlist', Boolean(settings.sideSetlist));
   $('meta[name=theme-color]').content = settings.dark ? '#131a2b' : '#ffffff';
   applyColours();
 }
@@ -195,6 +196,7 @@ const ICONS = {
   select: '<path d="M4 4h4M4 4v4M20 4h-4M20 4v4M4 20h4M4 20v-4"/><path d="m12 12 8 3-3.5 1.5L15 20z"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  dock: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
 };
 function icon(name) {
@@ -389,6 +391,7 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
         h('button', { type: 'button', 'aria-label': 'Larger text', onclick: () => { settings.fontSize = Math.min(48, settings.fontSize + 2); saveSettings(); drawPanel(); } }, 'A+'))),
     segmented('Columns', [['auto', 'Auto'], ['1', 'One'], ['2', 'Two']], settings.columns, (x) => { settings.columns = x; saveSettings(); drawPanel(); }),
     segmented('Chords', [[true, 'Show'], [false, 'Hide']], settings.chords, (x) => { settings.chords = x; saveSettings(); drawPanel(); }),
+    segmented('Setlist at the side', [[false, 'Off'], [true, 'On']], Boolean(settings.sideSetlist), (x) => { settings.sideSetlist = x; saveSettings(); drawer.setOpen(false); drawer.refresh(); drawPanel(); }),
     segmented('Theme', [[false, 'Light'], [true, 'Dark']], settings.dark, (x) => { settings.dark = x; saveSettings(); drawPanel(); }),
     h('div', { class: 'opt-row' },
       h('label', { class: 'opt-label', for: 'scroll-speed' }, 'Auto-scroll speed'),
@@ -423,7 +426,7 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
 
   // ----- side drawer: the setlist (performance mode) or the library -----
   const drawer = songDrawer({ song, nav });
-  drawer.toggle(drawerPinned() && wideScreen());
+  drawer.setOpen(drawerPinned() && wideScreen());
 
   const prevNext = nav ? h('div', { class: 'float-nav' },
     h('button', { type: 'button', class: 'fab', 'aria-label': 'Previous song', disabled: !nav.prev, onclick: () => nav.prev?.() }, icon('prev')),
@@ -534,14 +537,29 @@ function songDrawer({ song, nav }) {
   const actions = h('div', { class: 'drawer-actions' });
   let reordering = null; // working copy of the items while reordering
 
-  const toggle = (open = !isOpen()) => {
+  const setOpen = (open) => {
     document.documentElement.classList.toggle('drawer-open', open);
     sessionStorage.setItem('chordbook.drawer', open ? 'open' : 'closed');
   };
-  const isOpen = () => document.documentElement.classList.contains('drawer-open');
+  const isOpen = () => docked() || document.documentElement.classList.contains('drawer-open');
+  // While docked, ☰ and ✕ undock the panel; otherwise they open and close the drawer.
+  const toggle = (open = !isOpen()) => {
+    if (docked()) {
+      dock(false);
+      if (!open) setOpen(false);
+    } else {
+      setOpen(open);
+    }
+  };
+  const dock = (on) => {
+    settings.sideSetlist = on;
+    saveSettings();
+    setOpen(false);
+    drawHead();
+  };
 
   const songRow = (title, key, href, current) => h('li', { class: current ? 'current' : '' },
-    h('a', { href, 'aria-current': current ? 'true' : null, onclick: () => { if (!wideScreen()) toggle(false); } },
+    h('a', { href, 'aria-current': current ? 'true' : null, onclick: () => { if (!wideScreen() && !docked()) setOpen(false); } },
       h('span', { class: 'title' }, title), key ? h('strong', { class: 'key' }, ` [${key}]`) : null));
 
   const drawSet = () => {
@@ -616,25 +634,35 @@ function songDrawer({ song, nav }) {
     load();
   };
 
+  const head = h('div', { class: 'drawer-head' });
+  const drawHead = () => head.replaceChildren(...[
+    h('a', { class: 'icon-btn', href: '#/', 'aria-label': 'Home' }, icon('home')),
+    h('div', { class: 'drawer-title' },
+      h('strong', {}, set ? set.bundle.name : 'Songs'),
+      set ? h('span', { class: 'muted' }, formatDate(set.bundle.eventDate)) : null),
+    settings.sideSetlist
+      ? null
+      : h('button', { type: 'button', class: 'icon-btn dock-btn', 'aria-label': 'Keep at the side', title: 'Keep at the side', onclick: () => dock(true) }, icon('dock')),
+    h('button', { type: 'button', class: 'icon-btn', 'aria-label': settings.sideSetlist ? 'Hide side panel' : 'Close',
+      onclick: () => toggle(false) }, icon('close')),
+  ].filter(Boolean));
+  drawHead();
   const element = h('div', { class: 'drawer-root' },
     backdrop,
     h('aside', { class: 'drawer', 'aria-label': set ? 'Setlist' : 'Songs' },
-      h('div', { class: 'drawer-head' },
-        h('a', { class: 'icon-btn', href: '#/', 'aria-label': 'Home' }, icon('home')),
-        h('div', { class: 'drawer-title' },
-          h('strong', {}, set ? set.bundle.name : 'Songs'),
-          set ? h('span', { class: 'muted' }, formatDate(set.bundle.eventDate)) : null),
-        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: () => toggle(false) }, icon('close'))),
+      head,
       actions,
       list,
       h('div', { class: 'drawer-foot' },
         h('a', { href: '#/setlists' }, 'Setlists'),
         h('a', { href: '#/account' }, icon('gear'), ` ${me?.displayName ?? 'Settings'}`))));
   if (set) drawSet(); else drawLibrary();
-  return { element, toggle, isOpen };
+  return { element, toggle, setOpen, isOpen, refresh: drawHead };
 }
 
 const wideScreen = () => matchMedia('(min-width: 1000px)').matches;
+/** "Setlist at the side" docks the drawer beside the chart on tablets; phones always use the drawer. */
+const docked = () => Boolean(settings.sideSetlist) && matchMedia('(min-width: 700px)').matches;
 
 /** A whole setlist laid out for printing: each song on a new page with the band key and the player's settings. */
 async function printScreen(setlistId) {
