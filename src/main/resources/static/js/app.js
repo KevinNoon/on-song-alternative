@@ -242,6 +242,23 @@ async function setMyInstrument(instrument) {
   }
 }
 
+const INSTRUMENT_OPTIONS = [['OFF', 'Concert pitch (piano, guitar, voice)'], ['B_FLAT', 'B♭ (trumpet, clarinet, tenor sax)'],
+  ['E_FLAT', 'E♭ (alto and baritone sax)'], ['F', 'F (French horn)'], ['G', 'G (alto flute)']];
+
+/** A compact "My instrument" dropdown for the setlist; it changes the same account setting as Account › My instrument. */
+function instrumentSelect(onChange = () => {}) {
+  const select = h('select', { 'aria-label': 'My instrument' },
+    INSTRUMENT_OPTIONS.map(([k, text]) => h('option', { value: k }, text)));
+  select.value = me?.instrument ?? 'OFF';
+  select.addEventListener('change', async () => {
+    const pending = setMyInstrument(select.value);
+    onChange();
+    try { await pending; } catch { select.value = me?.instrument ?? 'OFF'; }
+    onChange();
+  });
+  return h('label', { class: 'instrument-select' }, h('span', {}, 'My instrument'), select);
+}
+
 /** Instrument used to be a per-device setting; move it to the account the first time this device signs in. */
 function adoptDeviceInstrument() {
   const old = settings.chordSystem?.instrument;
@@ -425,7 +442,7 @@ function mountSongView({ song, prefs, bandTranspose = 0, itemNotes = null, nav =
   const annotate = annotationMode({ id, title: () => titleButton.textContent.replace(' ▾', ''), layer });
 
   // ----- side drawer: the setlist (performance mode) or the library -----
-  const drawer = songDrawer({ song, nav });
+  const drawer = songDrawer({ song, nav, onInstrument: () => draw() });
   drawer.setOpen(drawerPinned() && wideScreen());
 
   const prevNext = nav ? h('div', { class: 'float-nav' },
@@ -530,7 +547,7 @@ function annotationMode({ id, title, layer }) {
 const drawerPinned = () => sessionStorage.getItem('chordbook.drawer') === 'open';
 
 /** The left drawer. In a setlist it lists the set with Reorder, Edit, Share and Print; otherwise the library. */
-function songDrawer({ song, nav }) {
+function songDrawer({ song, nav, onInstrument }) {
   const set = nav?.set;
   const backdrop = h('div', { class: 'drawer-backdrop', onclick: () => toggle(false) });
   const list = h('ol', { class: 'drawer-list' });
@@ -653,6 +670,7 @@ function songDrawer({ song, nav }) {
       head,
       actions,
       list,
+      h('div', { class: 'drawer-instrument' }, instrumentSelect(onInstrument)),
       h('div', { class: 'drawer-foot' },
         h('a', { href: '#/setlists' }, 'Setlists'),
         h('a', { href: '#/account' }, icon('gear'), ` ${me?.displayName ?? 'Settings'}`))));
@@ -1148,6 +1166,7 @@ async function setlistScreen(id) {
         bundle.items.length > 0 && h('a', { class: 'btn primary', href: `#/play/${id}/0` }, 'Start'))),
     h('main', { class: 'library' },
       h('p', { class: `offline-status${offline ? ' is-offline' : ''}` }, status),
+      instrumentSelect(),
       bundle.notes ? h('div', { class: 'notes-view' }, bundle.notes) : null,
       h('ol', { class: 'song-list setlist-items' }, bundle.items.map((item, i) => {
         const key = transposeKey(item.song.key, item.transpose);

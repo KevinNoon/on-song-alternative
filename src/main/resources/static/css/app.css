@@ -483,3 +483,10 @@ input[type=search] { padding-left: 2.4rem; background-repeat: no-repeat; backgro
   .side-setlist .song-shell .float-nav { left: calc(50% + min(10rem, 20vw)); }
 }
 .annotating.side-setlist .drawer-list a { pointer-events: none; opacity: .6; }
+
+/* "My instrument" dropdown on the setlist and in the setlist drawer */
+.instrument-select { display: flex; align-items: center; gap: .6rem; margin: 0 0 12px; font-weight: 600; }
+.instrument-select select { flex: 1; width: auto; min-height: 40px; max-width: 22rem; }
+.drawer-instrument { padding: .6rem 1rem 0; border-top: 1px solid var(--line); }
+.drawer-instrument .instrument-select { flex-direction: column; align-items: stretch; gap: .3rem; margin-bottom: 0; font-size: .85rem; }
+.drawer-instrument .instrument-select select { width: 100%; max-width: none; min-width: 0; box-sizing: border-box; }
