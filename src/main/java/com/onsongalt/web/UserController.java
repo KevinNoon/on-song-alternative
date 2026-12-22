@@ -1,5 +1,6 @@
 package com.onsongalt.web;
 
+import com.onsongalt.preference.ChordOptions;
 import com.onsongalt.user.AppUser;
 import com.onsongalt.user.Role;
 import com.onsongalt.user.UserService;
@@ -30,9 +31,9 @@ class UserController {
         this.userService = userService;
     }
 
-    record UserResponse(long id, String username, String displayName, Role role) {
+    record UserResponse(long id, String username, String displayName, Role role, ChordOptions.Instrument instrument) {
         static UserResponse of(AppUser u) {
-            return new UserResponse(u.getId(), u.getUsername(), u.getDisplayName(), u.getRole());
+            return new UserResponse(u.getId(), u.getUsername(), u.getDisplayName(), u.getRole(), u.getInstrument());
         }
     }
 
@@ -49,6 +50,9 @@ class UserController {
     record ResetPasswordRequest(@NotBlank @Size(min = 8, max = 128) String password) {
     }
 
+    record InstrumentRequest(@NotNull ChordOptions.Instrument instrument) {
+    }
+
     record ChangePasswordRequest(@NotBlank String currentPassword,
                                  @NotBlank @Size(min = 8, max = 128) String newPassword) {
     }
@@ -56,6 +60,11 @@ class UserController {
     @GetMapping("/api/me")
     UserResponse me(Principal principal) {
         return UserResponse.of(userService.byUsername(principal.getName()));
+    }
+
+    @PutMapping("/api/me/instrument")
+    UserResponse changeInstrument(@Valid @RequestBody InstrumentRequest request, Principal principal) {
+        return UserResponse.of(userService.changeInstrument(principal.getName(), request.instrument()));
     }
 
     @PutMapping("/api/me/password")

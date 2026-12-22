@@ -467,6 +467,13 @@ input[type=search] { padding-left: 2.4rem; background-repeat: no-repeat; backgro
 @media print { .annotation-canvas { display: none; } }
 .annotating .song { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
+/* Account › My instrument */
+.instrument-picker { margin: 8px 0 20px; }
+.instrument-picker h2 { margin-bottom: 4px; }
+.choice-list { display: flex; flex-direction: column; gap: 6px; max-width: 560px; }
+.choice-list .choice { text-align: left; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); color: var(--fg); font: inherit; cursor: pointer; }
+.choice-list .choice.on { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 /* Setlist docked at the side (Display > Setlist at the side) on tablets */
 @media (min-width: 700px) {
   .side-setlist .drawer { transform: none; box-shadow: none; transition: none; }

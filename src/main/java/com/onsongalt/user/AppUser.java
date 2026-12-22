@@ -1,5 +1,6 @@
 package com.onsongalt.user;
 
+import com.onsongalt.preference.ChordOptions;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -36,6 +37,11 @@ public class AppUser {
     @Column(nullable = false)
     private boolean enabled = true;
 
+    /** The transposing instrument this player reads for; null = concert pitch. Per-song settings can override it. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 8)
+    private ChordOptions.Instrument instrument;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -63,6 +69,10 @@ public class AppUser {
         this.displayName = displayName;
     }
 
+    public void changeInstrument(ChordOptions.Instrument instrument) {
+        this.instrument = instrument == ChordOptions.Instrument.OFF ? null : instrument;
+    }
+
     public void changePassword(String newHash) {
         this.passwordHash = newHash;
     }
@@ -74,4 +84,5 @@ public class AppUser {
     public Role getRole() { return role; }
     public boolean isEnabled() { return enabled; }
     public Instant getCreatedAt() { return createdAt; }
+    public ChordOptions.Instrument getInstrument() { return instrument == null ? ChordOptions.Instrument.OFF : instrument; }
 }
